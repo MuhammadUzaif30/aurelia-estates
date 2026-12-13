@@ -140,7 +140,87 @@
   }
 }
 
+/* ── Motion system ─────────────────────────────────────────────────────────── */
+
+/* Text waiting for its reveal is hidden only when JS runs; a fail-safe shows it
+   after 3.5s in case scripts break, so content can never stay invisible. */
+.js .reveal-pending {
+  visibility: hidden;
+  animation: reveal-failsafe 0s linear 3.5s forwards;
+}
+@keyframes reveal-failsafe {
+  to {
+    visibility: visible;
+  }
+}
+
+.no-preloader .preloader {
+  display: none;
+}
+
+/* Custom cursor replaces the native one on fine pointers */
+.has-custom-cursor,
+.has-custom-cursor * {
+  cursor: none !important;
+}
+
+/* WebGL liquid hover takes over from the CSS cross-fade when available */
+[data-liquid="ready"] .liquid-fallback {
+  opacity: 0 !important;
+}
+
+/* Lenis */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+/* ── View transitions ──────────────────────────────────────────────────────── */
+/* Page cross-fade with a slight rise; the shared photo morphs on top of it */
+::view-transition-old(root) {
+  animation: 300ms var(--ease-out-expo) both vt-fade-out;
+}
+::view-transition-new(root) {
+  animation: 600ms var(--ease-out-expo) 120ms both vt-fade-in;
+}
+::view-transition-group(.morph) {
+  animation-duration: 800ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+::view-transition-image-pair(.morph) {
+  animation-name: vt-via-blur;
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@keyframes vt-via-blur {
+  40% {
+    filter: blur(4px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .js .reveal-pending {
+    visibility: visible;
+    animation: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {

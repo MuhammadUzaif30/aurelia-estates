@@ -1,16 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, ViewTransition } from "react";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Img = { url: string; alt: string };
 
 // Mosaic + full-screen lightbox with keyboard and swipe support.
-// Phase 4 adds the velocity-bend drag gallery and shared-element transitions.
+// The hero photo shares a view-transition name with the property card, so it
+// morphs from the card into place when you navigate here.
 
-export function Gallery({ images, title }: { images: Img[]; title: string }) {
+export function Gallery({ images, title, slug }: { images: Img[]; title: string; slug: string }) {
   const [index, setIndex] = useState<number | null>(null);
   const open = index !== null;
 
@@ -46,7 +47,9 @@ export function Gallery({ images, title }: { images: Img[]; title: string }) {
           className="group relative aspect-[4/3] overflow-hidden rounded-xl md:col-span-3 md:row-span-2 md:aspect-auto md:min-h-[32rem]"
           aria-label={`Open gallery: ${hero.alt}`}
         >
-          <Image src={hero.url} alt={hero.alt} fill priority sizes="(min-width: 768px) 75vw, 100vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.03]" />
+          <ViewTransition name={`photo-${slug}`} share="morph" default="none">
+            <Image src={hero.url} alt={hero.alt} fill priority sizes="(min-width: 768px) 75vw, 100vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.03]" />
+          </ViewTransition>
           <span className="absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-ink/70 px-4 py-2 text-xs backdrop-blur">
             <Expand className="size-3.5" /> {images.length} photos
           </span>

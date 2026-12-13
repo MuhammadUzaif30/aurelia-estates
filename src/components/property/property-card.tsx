@@ -1,14 +1,19 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ViewTransition } from "react";
 import { BedDouble, Bath, Maximize } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PropertyCardView } from "@/lib/view-models";
 import { FavoriteButton } from "./favorite-button";
 import { StatusBadge } from "./status-badge";
+import { LiquidHover } from "@/components/motion/liquid-hover";
 
 // Presentational only (no server-only imports), so it renders from both
 // Server Components and the client-side favourites page.
-// Phase 4 swaps the hover cross-fade for the liquid displacement shader.
+// On fine pointers the LiquidHover shader melts photo 1 into photo 2; the CSS
+// cross-fade is the fallback (touch, no WebGL, reduced motion).
+// The first photo carries a shared view-transition name so it morphs into the
+// detail page's hero image on navigation.
 
 export function PropertyCard({
   property: p,
@@ -23,14 +28,16 @@ export function PropertyCard({
     <Link href={`/properties/${p.slug}`} className={cn("group block", className)} data-cursor="View">
       <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-muted">
         {p.image && (
-          <Image
-            src={p.image.url}
-            alt={p.image.alt}
-            fill
-            sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-            priority={priority}
-            className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.06]"
-          />
+          <ViewTransition name={`photo-${p.slug}`} share="morph" default="none">
+            <Image
+              src={p.image.url}
+              alt={p.image.alt}
+              fill
+              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+              priority={priority}
+              className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.06]"
+            />
+          </ViewTransition>
         )}
         {p.hoverImage && (
           <Image
@@ -39,9 +46,10 @@ export function PropertyCard({
             aria-hidden
             fill
             sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-            className="object-cover opacity-0 transition-opacity duration-700 group-hover:opacity-100"
+            className="liquid-fallback object-cover opacity-0 transition-opacity duration-700 group-hover:opacity-100"
           />
         )}
+        <LiquidHover />
         <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-transparent to-transparent" />
 
         <div className="absolute inset-x-4 top-4 flex items-start justify-between">

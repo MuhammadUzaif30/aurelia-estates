@@ -78,7 +78,7 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
       </header>
 
       <div className="mt-10">
-        <Gallery images={p.images.map((i) => ({ url: i.url, alt: i.alt }))} title={p.title} />
+        <Gallery images={p.images.map((i) => ({ url: i.url, alt: i.alt }))} title={p.title} slug={p.slug} />
       </div>
 
       <div className="mt-16 grid gap-16 lg:grid-cols-[1fr_26rem]">
