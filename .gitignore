@@ -46,3 +46,9 @@ next-env.d.ts
 
 # copied from node_modules on install
 /public/vendor
+
+# AI-agent skill folders (local tooling, installed by Prisma)
+/.agents/
+/.claude/
+/.windsurf/
+/skills-lock.json
