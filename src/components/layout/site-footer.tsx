@@ -1,0 +1,76 @@
+import Link from "next/link";
+import { getSettings } from "@/lib/queries";
+import { Logo, NAV } from "./nav";
+
+export async function SiteFooter() {
+  const s = await getSettings();
+
+  return (
+    <footer className="mt-32 border-t border-border">
+      <div className="mx-auto max-w-7xl px-6 py-20 md:px-10">
+        <p className="eyebrow">— Begin the conversation</p>
+        <Link
+          href="/contact"
+          className="mt-6 block font-display text-display-lg leading-none transition-colors hover:text-gold"
+        >
+          Let&apos;s find <em>your</em> place.
+        </Link>
+
+        <div className="mt-20 grid gap-12 text-sm md:grid-cols-4">
+          <div className="space-y-4">
+            <Logo />
+            <p className="max-w-xs text-stone">Extraordinary homes, quietly found.</p>
+          </div>
+          <div>
+            <p className="eyebrow mb-4">Explore</p>
+            <ul className="space-y-2">
+              {NAV.map((n) => (
+                <li key={n.href}>
+                  <Link href={n.href} className="text-stone transition-colors hover:text-foreground">
+                    {n.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="eyebrow mb-4">Office</p>
+            <p className="text-stone">{s.officeAddress}</p>
+          </div>
+          <div>
+            <p className="eyebrow mb-4">Contact</p>
+            <ul className="space-y-2 text-stone">
+              <li>
+                <a href={`tel:${s.phone?.replace(/\s/g, "")}`} className="hover:text-foreground">
+                  {s.phone}
+                </a>
+              </li>
+              <li>
+                <a href={`mailto:${s.email}`} className="hover:text-foreground">
+                  {s.email}
+                </a>
+              </li>
+              {s.whatsapp && (
+                <li>
+                  <a
+                    href={`https://wa.me/${s.whatsapp.replace(/\D/g, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-foreground"
+                  >
+                    WhatsApp
+                  </a>
+                </li>
+              )}
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-20 flex flex-col justify-between gap-4 border-t border-border pt-8 text-xs text-stone md:flex-row">
+          <p>© {s.companyName ?? "Aurelia Estates"}. A portfolio project.</p>
+          <p className="font-mono tracking-widest uppercase">Photography via Unsplash</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

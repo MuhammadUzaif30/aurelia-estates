@@ -1,0 +1,120 @@
+"use client";
+
+import { useActionState } from "react";
+import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { submitEnquiry, type EnquiryState } from "@/app/actions/enquiry";
+import { cn } from "@/lib/utils";
+
+const initial: EnquiryState = { status: "idle" };
+
+function Field({
+  name,
+  label,
+  error,
+  textarea,
+  ...props
+}: {
+  name: string;
+  label: string;
+  error?: string;
+  textarea?: boolean;
+} & React.InputHTMLAttributes<HTMLInputElement> &
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = `enquiry-${name}`;
+  const cls = cn(
+    "w-full border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-stone/50 focus:border-gold",
+    error ? "border-destructive" : "border-input",
+  );
+  return (
+    <div>
+      <label htmlFor={id} className="eyebrow text-[0.6rem]!">
+        {label}
+      </label>
+      {textarea ? (
+        <textarea id={id} name={name} rows={4} className={cn(cls, "resize-none")} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined} {...props} />
+      ) : (
+        <input id={id} name={name} className={cls} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined} {...props} />
+      )}
+      {error && (
+        <p id={`${id}-err`} className="mt-1.5 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function EnquiryForm({
+  propertyId,
+  propertyTitle,
+  className,
+}: {
+  propertyId?: string;
+  propertyTitle?: string;
+  className?: string;
+}) {
+  const [state, action, pending] = useActionState(submitEnquiry, initial);
+  const errors = state.status === "error" ? state.fieldErrors : undefined;
+
+  if (state.status === "success") {
+    return (
+      <div className={cn("flex flex-col items-start gap-4 py-10", className)} role="status">
+        <span className="grid size-14 place-items-center rounded-full bg-gold text-ink animate-in zoom-in-50 duration-500">
+          <Check className="size-6" />
+        </span>
+        <p className="font-display text-4xl animate-in fade-in slide-in-from-bottom-2 duration-700">
+          Thank you, {state.name}.
+        </p>
+        <p className="text-stone animate-in fade-in duration-1000">
+          Your enquiry is with our team. An advisor will call you shortly — usually within the hour.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form action={action} className={cn("space-y-6", className)} noValidate>
+      {propertyId && <input type="hidden" name="propertyId" value={propertyId} />}
+      {/* Honeypot */}
+      <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>
+          Company <input name="company" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
+
+      <Field name="name" label="Full name" autoComplete="name" required error={errors?.name} />
+      <div className="grid gap-6 sm:grid-cols-2">
+        <Field name="email" label="Email" type="email" autoComplete="email" required error={errors?.email} />
+        <Field name="phone" label="Phone" type="tel" autoComplete="tel" required error={errors?.phone} />
+      </div>
+      <Field
+        name="message"
+        label="Message"
+        textarea
+        required
+        defaultValue={propertyTitle ? `I'd like to know more about ${propertyTitle} and arrange a viewing.` : ""}
+        error={errors?.message}
+      />
+
+      {state.status === "error" && !errors && (
+        <p className="text-sm text-destructive" role="alert">
+          {state.message}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="group flex w-full items-center justify-between rounded-full bg-gold px-7 py-4 text-ink transition-all hover:bg-bone disabled:opacity-70"
+      >
+        <span className="font-medium">{pending ? "Sending…" : "Send enquiry"}</span>
+        {pending ? (
+          <Loader2 className="size-5 animate-spin" />
+        ) : (
+          <ArrowRight className="size-5 transition-transform duration-300 group-hover:translate-x-1" />
+        )}
+      </button>
+      <p className="text-xs text-stone">No account needed. We only use your details to respond to this enquiry.</p>
+    </form>
+  );
+}

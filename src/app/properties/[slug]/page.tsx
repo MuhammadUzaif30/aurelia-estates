@@ -1,0 +1,190 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowLeft, Bath, BedDouble, CalendarDays, Car, Check, Maximize, Phone } from "lucide-react";
+import { Gallery } from "@/components/property/gallery";
+import { EnquiryForm } from "@/components/property/enquiry-form";
+import { FavoriteButton } from "@/components/property/favorite-button";
+import { StatusBadge } from "@/components/property/status-badge";
+import { PropertyGrid } from "@/components/property/property-card";
+import { PropertyMap } from "@/components/properties/property-map";
+import { formatArea, formatPrice, propertyTypeLabel } from "@/lib/format";
+import { getPropertyBySlug, getPropertySlugs, getSimilarProperties } from "@/lib/queries";
+import { toCardView } from "@/lib/view-models";
+
+export async function generateStaticParams() {
+  const slugs = await getPropertySlugs();
+  return slugs.map((slug) => ({ slug }));
+}
+
+export async function generateMetadata(props: PageProps<"/properties/[slug]">): Promise<Metadata> {
+  const { slug } = await props.params;
+  const p = await getPropertyBySlug(slug);
+  if (!p) return { title: "Property not found" };
+  return {
+    title: p.title,
+    description: p.tagline ?? p.description.slice(0, 150),
+    openGraph: { images: p.images[0] ? [{ url: p.images[0].url }] : [] },
+  };
+}
+
+export default function PropertyPage(props: PageProps<"/properties/[slug]">) {
+  return (
+    <main className="mx-auto w-full max-w-7xl px-6 pt-28 md:px-10">
+      <Link href="/properties" className="inline-flex items-center gap-2 text-sm text-stone transition-colors hover:text-gold">
+        <ArrowLeft className="size-4" /> All properties
+      </Link>
+      <Suspense fallback={<DetailSkeleton />}>
+        <PropertyDetail params={props.params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, "params">) {
+  const { slug } = await params;
+  const p = await getPropertyBySlug(slug);
+  if (!p) notFound();
+
+  const price = formatPrice(p.priceCents, p.currency, p.purpose);
+  const closed = p.status === "SOLD" || p.status === "RENTED";
+  const specs = [
+    p.bedrooms > 0 && { icon: BedDouble, label: "Bedrooms", value: p.bedrooms },
+    { icon: Bath, label: "Bathrooms", value: p.bathrooms },
+    { icon: Maximize, label: "Interior", value: formatArea(p.areaSqft) },
+    p.parking > 0 && { icon: Car, label: "Parking", value: p.parking },
+    p.yearBuilt && { icon: CalendarDays, label: "Built", value: p.yearBuilt },
+  ].filter(Boolean) as { icon: typeof Bath; label: string; value: string | number }[];
+
+  return (
+    <>
+      <header className="mt-8 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <div>
+          <div className="flex items-center gap-3">
+            <StatusBadge status={p.status} purpose={p.purpose} className="border border-border" />
+            <span className="eyebrow">
+              {propertyTypeLabel[p.type]} · {p.area}, {p.city}
+            </span>
+          </div>
+          <h1 className="mt-5 text-display-lg leading-[0.95]">{p.title}</h1>
+          {p.tagline && <p className="mt-3 font-display text-2xl text-stone italic">{p.tagline}</p>}
+        </div>
+        <div className="flex items-center gap-4">
+          <p className="font-mono text-3xl text-gold">{price}</p>
+          <FavoriteButton slug={p.slug} title={p.title} className="border border-border" />
+        </div>
+      </header>
+
+      <div className="mt-10">
+        <Gallery images={p.images.map((i) => ({ url: i.url, alt: i.alt }))} title={p.title} />
+      </div>
+
+      <div className="mt-16 grid gap-16 lg:grid-cols-[1fr_26rem]">
+        <div>
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-5">
+            {specs.map(({ icon: Icon, label, value }) => (
+              <div key={label} className="bg-background p-5">
+                <Icon className="size-5 text-gold" />
+                <dt className="eyebrow mt-4 text-[0.6rem]!">{label}</dt>
+                <dd className="mt-1 font-display text-2xl">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <section className="mt-16">
+            <p className="eyebrow">— About this home</p>
+            <p className="mt-6 text-xl leading-relaxed text-bone/90 md:text-2xl">{p.description}</p>
+          </section>
+
+          {p.amenities.length > 0 && (
+            <section className="mt-16">
+              <p className="eyebrow">— Amenities</p>
+              <ul className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+                {p.amenities.map((a) => (
+                  <li key={a} className="flex items-center gap-3 border-b border-border pb-4">
+                    <Check className="size-4 text-gold" /> {a}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="mt-16">
+            <p className="eyebrow">— Location</p>
+            <p className="mt-4 text-stone">{p.address}</p>
+            <PropertyMap
+              properties={[{ slug: p.slug, title: p.title, price, latitude: p.latitude, longitude: p.longitude }]}
+              className="mt-6 h-96 overflow-hidden rounded-xl border border-border"
+            />
+          </section>
+        </div>
+
+        <aside className="lg:sticky lg:top-28 lg:self-start">
+          <div className="rounded-2xl border border-border bg-ink-soft p-8">
+            {closed ? (
+              <div className="py-6">
+                <p className="font-display text-3xl">This home has found its owner.</p>
+                <p className="mt-3 text-stone">Tell us what you loved about it and we&apos;ll find you something similar.</p>
+                <EnquiryForm className="mt-8" />
+              </div>
+            ) : (
+              <>
+                <p className="eyebrow">— Enquire</p>
+                <p className="mt-3 font-display text-3xl leading-tight">Arrange a private viewing</p>
+                <EnquiryForm propertyId={p.id} propertyTitle={p.title} className="mt-8" />
+              </>
+            )}
+          </div>
+
+          {p.agent && (
+            <Link
+              href={`/agents/${p.agent.slug}`}
+              className="mt-6 flex items-center gap-4 rounded-2xl border border-border p-5 transition-colors hover:border-gold/40"
+            >
+              <div className="relative size-14 shrink-0 overflow-hidden rounded-full">
+                <Image src={p.agent.photoUrl} alt={p.agent.name} fill sizes="56px" className="object-cover" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{p.agent.name}</p>
+                <p className="truncate text-sm text-stone">{p.agent.title}</p>
+              </div>
+              <Phone className="size-4 text-gold" />
+            </Link>
+          )}
+        </aside>
+      </div>
+
+      <Suspense>
+        <Similar id={p.id} type={p.type} purpose={p.purpose} />
+      </Suspense>
+    </>
+  );
+}
+
+async function Similar({ id, type, purpose }: { id: string; type: string; purpose: string }) {
+  const similar = (await getSimilarProperties(id, type, purpose)).map(toCardView);
+  if (similar.length === 0) return null;
+  return (
+    <section className="mt-32">
+      <div className="flex items-end justify-between border-b border-border pb-6">
+        <h2 className="text-display-md">You may also like</h2>
+        <Link href="/properties" className="text-sm text-stone hover:text-gold">
+          View all →
+        </Link>
+      </div>
+      <PropertyGrid properties={similar} className="mt-10" />
+    </section>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="mt-8 animate-pulse">
+      <div className="h-6 w-48 rounded bg-muted" />
+      <div className="mt-5 h-20 w-2/3 rounded bg-muted" />
+      <div className="mt-10 h-[32rem] rounded-xl bg-muted" />
+    </div>
+  );
+}

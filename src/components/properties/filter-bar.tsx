@@ -1,0 +1,212 @@
+"use client";
+
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTransition, type ReactNode } from "react";
+import { LayoutGrid, Map as MapIcon, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { parseFilters } from "@/lib/filters";
+
+const TYPES = [
+  ["HOUSE", "House"],
+  ["VILLA", "Villa"],
+  ["APARTMENT", "Apartment"],
+  ["PENTHOUSE", "Penthouse"],
+  ["PLOT", "Plot"],
+  ["COMMERCIAL", "Commercial"],
+] as const;
+
+const PRICES = [
+  [20_000, "$20K"],
+  [100_000, "$100K"],
+  [1_000_000, "$1M"],
+  [3_000_000, "$3M"],
+  [5_000_000, "$5M"],
+  [10_000_000, "$10M"],
+  [20_000_000, "$20M"],
+] as const;
+
+function Select({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="eyebrow text-[0.6rem]!">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 cursor-pointer appearance-none rounded-lg border border-input bg-ink-soft px-3 pr-8 text-sm outline-none transition-colors hover:border-stone/50 focus-visible:border-gold"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a8a29a'><path d='M1 1l4 4 4-4'/></svg>\")",
+          backgroundRepeat: "no-repeat",
+          backgroundPosition: "right 0.75rem center",
+        }}
+      >
+        {children}
+      </select>
+    </label>
+  );
+}
+
+export function FilterBar({ areas }: { areas: string[] }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [pending, startTransition] = useTransition();
+  const f = parseFilters(Object.fromEntries(params));
+
+  function set(updates: Record<string, string | undefined>) {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(updates)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    const qs = next.toString();
+    startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+  }
+
+  const hasFilters = ["q", "purpose", "type", "area", "beds", "minPrice", "maxPrice"].some((k) => params.has(k));
+
+  return (
+    <div className={cn("transition-opacity", pending && "opacity-60")} aria-busy={pending}>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Purpose tabs */}
+        <div className="flex rounded-full border border-border p-1" role="tablist" aria-label="Purpose">
+          {(
+            [
+              [undefined, "All"],
+              ["SALE", "Buy"],
+              ["RENT", "Rent"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="tab"
+              aria-selected={f.purpose === value}
+              onClick={() => set({ purpose: value, minPrice: undefined, maxPrice: undefined })}
+              className={cn(
+                "rounded-full px-5 py-1.5 text-sm transition-colors",
+                f.purpose === value ? "bg-bone text-ink" : "text-stone hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <form
+          className="relative min-w-60 flex-1 md:max-w-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = new FormData(e.currentTarget).get("q")?.toString().trim();
+            set({ q: q || undefined });
+          }}
+        >
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-stone" />
+          <input
+            key={f.q ?? ""}
+            name="q"
+            defaultValue={f.q}
+            placeholder="Search by name or neighbourhood"
+            aria-label="Search properties"
+            className="h-10 w-full rounded-full border border-input bg-ink-soft pr-4 pl-10 text-sm outline-none placeholder:text-stone/70 focus-visible:border-gold"
+          />
+        </form>
+
+        <div className="flex rounded-full border border-border p-1" aria-label="View">
+          {(
+            [
+              ["grid", LayoutGrid, "Grid view"],
+              ["map", MapIcon, "Map view"],
+            ] as const
+          ).map(([value, Icon, label]) => {
+            const active = (f.view ?? "grid") === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-label={label}
+                aria-pressed={active}
+                onClick={() => set({ view: value === "grid" ? undefined : value })}
+                className={cn(
+                  "grid size-8 place-items-center rounded-full transition-colors",
+                  active ? "bg-bone text-ink" : "text-stone hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-6">
+        <Select label="Type" value={f.type ?? ""} onChange={(v) => set({ type: v })}>
+          <option value="">Any type</option>
+          {TYPES.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </Select>
+        <Select label="Neighbourhood" value={f.area ?? ""} onChange={(v) => set({ area: v })}>
+          <option value="">Anywhere</option>
+          {areas.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </Select>
+        <Select label="Bedrooms" value={f.beds?.toString() ?? ""} onChange={(v) => set({ beds: v })}>
+          <option value="">Any</option>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <option key={n} value={n}>
+              {n}+
+            </option>
+          ))}
+        </Select>
+        <Select label="Min price" value={f.minPrice?.toString() ?? ""} onChange={(v) => set({ minPrice: v })}>
+          <option value="">No min</option>
+          {PRICES.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </Select>
+        <Select label="Max price" value={f.maxPrice?.toString() ?? ""} onChange={(v) => set({ maxPrice: v })}>
+          <option value="">No max</option>
+          {PRICES.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </Select>
+        <Select label="Sort" value={f.sort ?? ""} onChange={(v) => set({ sort: v })}>
+          <option value="">Newest</option>
+          <option value="price-desc">Price: high to low</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="size">Largest</option>
+        </Select>
+      </div>
+
+      {hasFilters && (
+        <button
+          type="button"
+          onClick={() => startTransition(() => router.replace(f.view ? `${pathname}?view=${f.view}` : pathname, { scroll: false }))}
+          className="mt-4 inline-flex items-center gap-1.5 text-sm text-stone transition-colors hover:text-gold"
+        >
+          <X className="size-3.5" /> Clear filters
+        </button>
+      )}
+    </div>
+  );
+}
