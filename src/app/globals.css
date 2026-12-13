@@ -1,0 +1,152 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Aurelia design system
+ * Dark-first luxury palette: deep ink, warm bone, champagne gold.
+ * Display: Instrument Serif · Body: Geist · Numbers/labels: Geist Mono
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-instrument-serif);
+  --font-heading: var(--font-instrument-serif);
+
+  /* Brand tokens */
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-bone: var(--bone);
+  --color-stone: var(--stone);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+
+  /* Motion tokens — shared by CSS, Motion and GSAP */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quint: cubic-bezier(0.83, 0, 0.17, 1);
+
+  /* Fluid display sizes */
+  --text-display-xl: clamp(3.5rem, 11vw, 11rem);
+  --text-display-lg: clamp(2.75rem, 7vw, 6.5rem);
+  --text-display-md: clamp(2rem, 4.5vw, 4rem);
+}
+
+:root {
+  --ink: oklch(0.155 0.004 75);
+  --ink-soft: oklch(0.205 0.006 75);
+  --bone: oklch(0.95 0.012 85);
+  --stone: oklch(0.68 0.012 80);
+  --gold: oklch(0.78 0.09 80);
+  --gold-soft: oklch(0.78 0.09 80 / 0.15);
+
+  --background: var(--ink);
+  --foreground: var(--bone);
+  --card: var(--ink-soft);
+  --card-foreground: var(--bone);
+  --popover: var(--ink-soft);
+  --popover-foreground: var(--bone);
+  --primary: var(--gold);
+  --primary-foreground: var(--ink);
+  --secondary: oklch(0.26 0.006 75);
+  --secondary-foreground: var(--bone);
+  --muted: oklch(0.24 0.006 75);
+  --muted-foreground: var(--stone);
+  --accent: oklch(0.26 0.006 75);
+  --accent-foreground: var(--bone);
+  --destructive: oklch(0.66 0.19 25);
+  --border: oklch(0.95 0.012 85 / 10%);
+  --input: oklch(0.95 0.012 85 / 14%);
+  --ring: var(--gold);
+  --chart-1: var(--gold);
+  --chart-2: oklch(0.7 0.06 200);
+  --chart-3: oklch(0.65 0.08 150);
+  --chart-4: oklch(0.6 0.1 30);
+  --chart-5: var(--stone);
+  --radius: 0.75rem;
+
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  ::selection {
+    background: var(--gold);
+    color: var(--ink);
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-normal tracking-tight;
+  }
+}
+
+@layer utilities {
+  /* Small uppercase mono label used across the site (e.g. "— 01 / Featured") */
+  .eyebrow {
+    @apply font-mono text-[0.7rem] tracking-[0.25em] text-stone uppercase;
+  }
+  /* Subtle film grain overlay for a premium, photographic feel */
+  .grain::after {
+    content: "";
+    position: fixed;
+    inset: -50%;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

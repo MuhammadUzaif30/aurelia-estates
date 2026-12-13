@@ -1,0 +1,154 @@
+// Aurelia Estates — data model
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PropertyType {
+  HOUSE
+  APARTMENT
+  VILLA
+  PENTHOUSE
+  PLOT
+  COMMERCIAL
+}
+
+enum ListingPurpose {
+  SALE
+  RENT
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  UNDER_OFFER
+  SOLD
+  RENTED
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  VIEWING_SCHEDULED
+  NEGOTIATING
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+model Property {
+  id          String         @id @default(cuid())
+  slug        String         @unique
+  title       String
+  tagline     String?
+  description String
+  type        PropertyType
+  purpose     ListingPurpose @default(SALE)
+  status      PropertyStatus @default(AVAILABLE)
+  featured    Boolean        @default(false)
+
+  // Price stored in the smallest currency unit to avoid float errors
+  priceCents  BigInt
+  currency    String         @default("USD")
+
+  bedrooms    Int            @default(0)
+  bathrooms   Int            @default(0)
+  areaSqft    Int
+  yearBuilt   Int?
+  parking     Int            @default(0)
+  amenities   String[]
+
+  address     String
+  city        String
+  area        String
+  latitude    Float
+  longitude   Float
+
+  videoUrl    String?
+  tourUrl     String? // 360° panorama or Gaussian-splat scene
+
+  images      PropertyImage[]
+  enquiries   Enquiry[]
+  agentId     String?
+  agent       Agent?         @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([status, featured])
+  @@index([city, type, purpose])
+  @@index([priceCents])
+}
+
+model PropertyImage {
+  id         String   @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  url        String // S3/CloudFront URL or key
+  alt        String
+  width      Int?
+  height     Int?
+  position   Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([propertyId, position])
+}
+
+model Enquiry {
+  id         String        @id @default(cuid())
+  propertyId String?
+  property   Property?     @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  name       String
+  email      String
+  phone      String
+  message    String
+  status     EnquiryStatus @default(NEW)
+  notes      String?
+  ipHash     String? // for rate limiting, never the raw IP
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model Agent {
+  id         String     @id @default(cuid())
+  slug       String     @unique
+  name       String
+  title      String
+  bio        String
+  email      String
+  phone      String
+  photoUrl   String
+  position   Int        @default(0)
+  properties Property[]
+}
+
+model Testimonial {
+  id        String  @id @default(cuid())
+  author    String
+  role      String
+  quote     String
+  rating    Int     @default(5)
+  photoUrl  String?
+  published Boolean @default(true)
+  position  Int     @default(0)
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+// Key/value site settings (phone, WhatsApp, office address...)
+model Setting {
+  key   String @id
+  value String
+}
