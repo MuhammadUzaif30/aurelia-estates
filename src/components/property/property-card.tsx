@@ -83,14 +83,3 @@ export function PropertyCard({
   );
 }
 
-export function PropertyGrid({ properties, className }: { properties: PropertyCardView[]; className?: string }) {
-  return (
-    <ul className={cn("grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3", className)}>
-      {properties.map((p, i) => (
-        <li key={p.slug}>
-          <PropertyCard property={p} priority={i < 3} />
-        </li>
-      ))}
-    </ul>
-  );
-}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, Mail, Phone } from "lucide-react";
-import { PropertyGrid } from "@/components/property/property-card";
+import { PropertyGrid } from "@/components/property/property-grid";
 import { getAgentBySlug, getAgents } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 

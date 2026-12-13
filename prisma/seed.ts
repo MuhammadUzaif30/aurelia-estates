@@ -93,6 +93,7 @@ const properties: Seed[] = [
     area: "Downtown",
     latitude: 25.1972,
     longitude: 55.2744,
+    tourUrl: "/tours/hotel_room.jpg", // CC0 panorama by Poly Haven (sample, not this listing)
     agentSlug: "daniel-reyes",
     photos: ["1600607687644-c7171b42498f", "1600566753086-00f18fb6b3ea", "1616594039964-ae9021a400a0", "1600573472550-8090b5e0745e"],
   },
@@ -211,6 +212,7 @@ const properties: Seed[] = [
     area: "Dubai Hills",
     latitude: 25.1095,
     longitude: 55.2452,
+    tourUrl: "/tours/lebombo.jpg", // CC0 panorama by Poly Haven (sample, not this listing)
     agentSlug: "sofia-marlowe",
     photos: ["1568605114967-8130f3a36994", "1570129477492-45c003edd2be", "1564013799919-ab600027ffc6"],
   },

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { loadFavoriteCards } from "@/app/actions/favorites";
-import { PropertyGrid } from "@/components/property/property-card";
+import { PropertyGrid } from "@/components/property/property-grid";
 import { useFavorites } from "@/lib/favorites";
 import type { PropertyCardView } from "@/lib/view-models";
 

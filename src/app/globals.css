@@ -112,6 +112,9 @@
   body {
     @apply bg-background text-foreground;
   }
+  img {
+    color: transparent; /* hide alt text glyphs if an image fails to load */
+  }
   ::selection {
     background: var(--gold);
     color: var(--ink);
@@ -176,6 +179,57 @@ html.lenis body {
 }
 .lenis.lenis-smooth [data-lenis-prevent] {
   overscroll-behavior: contain;
+}
+
+/* Map: glowing pin for the property being viewed, and the popup card */
+.map-pin--hero {
+  position: relative;
+  width: 22px;
+  height: 22px;
+}
+.map-pin__dot {
+  position: absolute;
+  inset: 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  box-shadow: 0 0 18px 4px oklch(0.78 0.09 80 / 0.8);
+}
+.map-pin__pulse {
+  position: absolute;
+  inset: -14px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  animation: map-pulse 2.4s var(--ease-out-expo) infinite;
+}
+@keyframes map-pulse {
+  from {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.map-card .maplibregl-popup-content {
+  background: var(--ink-soft);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 0.75rem;
+  box-shadow: 0 20px 60px -20px rgb(0 0 0 / 0.8);
+}
+.map-card .maplibregl-popup-tip {
+  border-top-color: var(--ink-soft) !important;
+  border-bottom-color: var(--ink-soft) !important;
+}
+
+@keyframes tour-pan {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 /* ── View transitions ──────────────────────────────────────────────────────── */

@@ -8,8 +8,11 @@ import { Gallery } from "@/components/property/gallery";
 import { EnquiryForm } from "@/components/property/enquiry-form";
 import { FavoriteButton } from "@/components/property/favorite-button";
 import { StatusBadge } from "@/components/property/status-badge";
-import { PropertyGrid } from "@/components/property/property-card";
+import { PropertyGrid } from "@/components/property/property-grid";
 import { PropertyMap } from "@/components/properties/property-map";
+import { FloorPlan } from "@/components/property/floor-plan";
+import { VirtualTour } from "@/components/property/virtual-tour";
+import { Reveal, SplitReveal } from "@/components/motion/reveal";
 import { formatArea, formatPrice, propertyTypeLabel } from "@/lib/format";
 import { getPropertyBySlug, getPropertySlugs, getSimilarProperties } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
@@ -68,7 +71,9 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
               {propertyTypeLabel[p.type]} · {p.area}, {p.city}
             </span>
           </div>
-          <h1 className="mt-5 text-display-lg leading-[0.95]">{p.title}</h1>
+          <SplitReveal as="h1" immediate by="chars" className="mt-5 text-display-lg leading-[0.95]">
+            {p.title}
+          </SplitReveal>
           {p.tagline && <p className="mt-3 font-display text-2xl text-stone italic">{p.tagline}</p>}
         </div>
         <div className="flex items-center gap-4">
@@ -93,21 +98,36 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
             ))}
           </dl>
 
+          {p.tourUrl && (
+            <Reveal className="mt-10">
+              <VirtualTour url={p.tourUrl} title={p.title} />
+            </Reveal>
+          )}
+
           <section className="mt-16">
             <p className="eyebrow">— About this home</p>
-            <p className="mt-6 text-xl leading-relaxed text-bone/90 md:text-2xl">{p.description}</p>
+            <SplitReveal as="p" by="lines" className="mt-6 text-xl leading-relaxed text-bone/90 md:text-2xl">
+              {p.description}
+            </SplitReveal>
+          </section>
+
+          <section className="mt-16">
+            <p className="eyebrow">— Floor plan</p>
+            <div className="mt-6 rounded-xl border border-border p-6 md:p-8">
+              <FloorPlan bedrooms={p.bedrooms} bathrooms={p.bathrooms} areaSqft={p.areaSqft} commercial={p.type === "COMMERCIAL"} />
+            </div>
           </section>
 
           {p.amenities.length > 0 && (
             <section className="mt-16">
               <p className="eyebrow">— Amenities</p>
-              <ul className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+              <Reveal as="ul" stagger={0.05} y={16} className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
                 {p.amenities.map((a) => (
                   <li key={a} className="flex items-center gap-3 border-b border-border pb-4">
                     <Check className="size-4 text-gold" /> {a}
                   </li>
                 ))}
-              </ul>
+              </Reveal>
             </section>
           )}
 
@@ -116,7 +136,8 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
             <p className="mt-4 text-stone">{p.address}</p>
             <PropertyMap
               properties={[{ slug: p.slug, title: p.title, price, latitude: p.latitude, longitude: p.longitude }]}
-              className="mt-6 h-96 overflow-hidden rounded-xl border border-border"
+              variant="detail"
+              className="mt-6 h-[28rem] overflow-hidden rounded-xl border border-border"
             />
           </section>
         </div>

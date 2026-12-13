@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { motion, MotionConfig } from "motion/react";
 import { submitEnquiry, type EnquiryState } from "@/app/actions/enquiry";
 import { cn } from "@/lib/utils";
 
@@ -59,13 +60,23 @@ export function EnquiryForm({
   if (state.status === "success") {
     return (
       <div className={cn("flex flex-col items-start gap-4 py-10", className)} role="status">
-        <span className="grid size-14 place-items-center rounded-full bg-gold text-ink animate-in zoom-in-50 duration-500">
-          <Check className="size-6" />
-        </span>
-        <p className="font-display text-4xl animate-in fade-in slide-in-from-bottom-2 duration-700">
+        <MotionConfig reducedMotion="user">
+          {/* Same layoutId as the submit button: the pill morphs into this circle */}
+          <motion.span
+            layoutId={`enquiry-cta-${propertyId ?? "general"}`}
+            transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+            style={{ borderRadius: 999 }}
+            className="grid size-14 place-items-center bg-gold text-ink"
+          >
+            <motion.span initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={{ delay: 0.5, type: "spring", stiffness: 260, damping: 16 }}>
+              <Check className="size-6" />
+            </motion.span>
+          </motion.span>
+        </MotionConfig>
+        <p className="font-display text-4xl animate-in fade-in slide-in-from-bottom-2 fill-mode-both delay-500 duration-700">
           Thank you, {state.name}.
         </p>
-        <p className="text-stone animate-in fade-in duration-1000">
+        <p className="text-stone animate-in fade-in fill-mode-both delay-700 duration-1000">
           Your enquiry is with our team. An advisor will call you shortly — usually within the hour.
         </p>
       </div>
@@ -102,10 +113,12 @@ export function EnquiryForm({
         </p>
       )}
 
-      <button
+      <motion.button
+        layoutId={`enquiry-cta-${propertyId ?? "general"}`}
+        style={{ borderRadius: 999 }}
         type="submit"
         disabled={pending}
-        className="group flex w-full items-center justify-between rounded-full bg-gold px-7 py-4 text-ink transition-all hover:bg-bone disabled:opacity-70"
+        className="group flex w-full items-center justify-between bg-gold px-7 py-4 text-ink transition-colors hover:bg-bone disabled:opacity-70"
       >
         <span className="font-medium">{pending ? "Sending…" : "Send enquiry"}</span>
         {pending ? (
@@ -113,7 +126,7 @@ export function EnquiryForm({
         ) : (
           <ArrowRight className="size-5 transition-transform duration-300 group-hover:translate-x-1" />
         )}
-      </button>
+      </motion.button>
       <p className="text-xs text-stone">No account needed. We only use your details to respond to this enquiry.</p>
     </form>
   );

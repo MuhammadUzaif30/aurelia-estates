@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FilterBar } from "@/components/properties/filter-bar";
 import { PropertyMap } from "@/components/properties/property-map";
-import { PropertyGrid } from "@/components/property/property-card";
+import { PropertyGrid } from "@/components/property/property-grid";
+import { SplitReveal } from "@/components/motion/reveal";
 import { parseFilters, queryFilters } from "@/lib/filters";
 import { getFilterOptions, searchProperties } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
@@ -16,7 +17,9 @@ export default function PropertiesPage(props: PageProps<"/properties">) {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
       <p className="eyebrow">— The collection</p>
-      <h1 className="mt-4 text-display-lg leading-none">Properties</h1>
+      <SplitReveal as="h1" immediate by="chars" className="mt-4 text-display-lg leading-none">
+        Properties
+      </SplitReveal>
 
       <div className="mt-12">
         <Suspense fallback={<div className="h-32" />}>

@@ -1,10 +1,9 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { ContactShadows, Environment, Lightformer, Sky } from "@react-three/drei";
+import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import type { Sky as SkyImpl } from "three-stdlib";
 
 /**
  * A procedural modernist villa. Everything is built from primitives so there
@@ -63,7 +62,7 @@ function createMaterials() {
 type M = ReturnType<typeof createMaterials>;
 const materials = createMaterials();
 const starMat = new THREE.PointsMaterial({ color: "#fff8e7", size: 0.7, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false });
-const fog = new THREE.Fog("#c9b8a3", 45, 160);
+const fog = new THREE.Fog("#c9b8a3", 40, 175);
 const tmp = { sunPos: new THREE.Vector3(), look: new THREE.Vector3(), warm: new THREE.Color(), cool: new THREE.Color(), c: new THREE.Color() };
 
 function Box({
@@ -202,7 +201,7 @@ function Site({ m }: { m: M }) {
   return (
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow material={m.lawn}>
-        <circleGeometry args={[70, 48]} />
+        <circleGeometry args={[300, 64]} />
       </mesh>
       <Box size={[26, 0.12, 8]} position={[3, 0.06, 8.6]} material={m.deck} cast={false} />
       {/* Infinity pool */}
@@ -240,6 +239,76 @@ function Stars({ material }: { material: THREE.PointsMaterial }) {
   return <points geometry={geometry} material={material} />;
 }
 
+// ── Sky: art-directed gradient dome with a glowing sun ─────────────────────
+// Physically-based sky shaders look washed out at low sun angles; a hand-tuned
+// palette per time of day reads far more cinematic.
+type Palette = { at: number; top: string; horizon: string; ground: string; sun: string };
+const PALETTES: Palette[] = [
+  { at: 0.0, top: "#27355f", horizon: "#f2a679", ground: "#3a2f2c", sun: "#ffc68f" }, // dawn
+  { at: 0.22, top: "#3d6fb0", horizon: "#e9d6bf", ground: "#3d3a30", sun: "#fff0d6" }, // morning
+  { at: 0.5, top: "#2f6db8", horizon: "#cfe2f0", ground: "#39402f", sun: "#fffaf0" }, // noon
+  { at: 0.78, top: "#33406f", horizon: "#f39a57", ground: "#3a2c22", sun: "#ffad5e" }, // golden hour
+  { at: 0.9, top: "#161a37", horizon: "#b0566e", ground: "#1d1620", sun: "#ff7b54" }, // dusk
+  { at: 1.0, top: "#04060e", horizon: "#121a33", ground: "#05060a", sun: "#8fa8ff" }, // night
+];
+const pal = PALETTES.map((p) => ({
+  at: p.at,
+  top: new THREE.Color(p.top),
+  horizon: new THREE.Color(p.horizon),
+  ground: new THREE.Color(p.ground),
+  sun: new THREE.Color(p.sun),
+}));
+function samplePalette(t: number, key: "top" | "horizon" | "ground" | "sun", out: THREE.Color) {
+  for (let i = 0; i < pal.length - 1; i++) {
+    const a = pal[i], b = pal[i + 1];
+    if (t <= b.at) return out.copy(a[key]).lerp(b[key], smoothstep(a.at, b.at, t));
+  }
+  return out.copy(pal[pal.length - 1][key]);
+}
+
+const skyMaterial = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: {
+    uTop: { value: new THREE.Color() },
+    uHorizon: { value: new THREE.Color() },
+    uGround: { value: new THREE.Color() },
+    uSunColor: { value: new THREE.Color() },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSunVisible: { value: 1 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uTop, uHorizon, uGround, uSunColor, uSunDir;
+    uniform float uSunVisible;
+    varying vec3 vDir;
+    void main() {
+      vec3 d = normalize(vDir);
+      float h = d.y;
+      vec3 col = h > 0.0
+        ? mix(uHorizon, uTop, pow(smoothstep(0.0, 0.65, h), 0.7))
+        : mix(uHorizon, uGround, smoothstep(0.0, 0.12, -h));
+      float s = max(dot(d, normalize(uSunDir)), 0.0);
+      // Disc (pushed past 1.0 so Bloom catches it) + soft halo + wide glow on the horizon
+      col += uSunColor * (smoothstep(0.9993, 0.9997, s) * 6.0 + pow(s, 64.0) * 0.6 + pow(s, 6.0) * 0.25) * uSunVisible;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+
+function SkyDome() {
+  return (
+    <mesh material={skyMaterial} renderOrder={-1}>
+      <sphereGeometry args={[400, 48, 24]} />
+    </mesh>
+  );
+}
+
 // ── Scene ───────────────────────────────────────────────────────────────────
 export function VillaScene({
   progress,
@@ -258,7 +327,6 @@ export function VillaScene({
   const house = useRef<THREE.Group>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
-  const sky = useRef<SkyImpl>(null);
   const interior = useRef<THREE.PointLight>(null);
   const s = useRef({ p: 0, t: 0 }); // smoothed values
 
@@ -267,7 +335,8 @@ export function VillaScene({
     // Smooth toward targets: scroll feels weighty, mode switches glide
     s.current.p = THREE.MathUtils.damp(s.current.p, progress.current ?? 0, 4, dt);
     const p = s.current.p;
-    const targetT = mode.current === "day" ? 0.42 : mode.current === "night" ? 1 : p;
+    // Scroll maps to 06:30 → 23:00; the first frame is already sunlit
+    const targetT = mode.current === "day" ? 0.42 : mode.current === "night" ? 1 : 0.1 + p * 0.9;
     s.current.t = THREE.MathUtils.damp(s.current.t, targetT, 2.5, dt);
     const t = s.current.t;
 
@@ -284,13 +353,14 @@ export function VillaScene({
     if (house.current) house.current.rotation.y = Math.sin(performance.now() / 6000) * 0.01;
 
     // Camera: orbit + rise with scroll, gentle parallax from the pointer
-    const angle = THREE.MathUtils.lerp(-0.55, 1.25, easeInOut(p));
-    const radius = 27 + e * 6 - p * 3;
-    const height = 5.5 + p * 4 + e * 7;
+    const angle = THREE.MathUtils.lerp(-0.7, 1.15, easeInOut(p));
+    const radius = 38 + e * 7 - p * 4;
+    const height = 7 + p * 4 + e * 8;
     const px = pointer.current?.x ?? 0;
     const py = pointer.current?.y ?? 0;
     camera.position.set(Math.sin(angle + px * 0.06) * radius, height + py * 0.8, Math.cos(angle + px * 0.06) * radius);
-    tmp.look.set(1.5, 3 + e * 4.5, 0);
+    // Aim left of the house so it sits in the right two-thirds, clear of the headline
+    tmp.look.set(-Math.cos(angle) * 7 * (1 - e), 3.2 + e * 5, Math.sin(angle) * 7 * (1 - e));
     camera.lookAt(tmp.look);
 
     // Sun path: east → overhead → west → below the horizon
@@ -302,22 +372,22 @@ export function VillaScene({
 
     if (sun.current) {
       sun.current.position.copy(tmp.sunPos).multiplyScalar(60);
-      sun.current.intensity = Math.max(0, Math.sin(elevation)) * 3.2 + 0.05;
-      tmp.warm.set("#ffb36b");
-      tmp.cool.set("#fff6e8");
-      sun.current.color.copy(tmp.cool).lerp(tmp.warm, golden);
+      sun.current.intensity = smoothstep(-0.05, 0.25, Math.sin(elevation)) * (3.4 + golden * 0.6);
+      samplePalette(t, "sun", sun.current.color);
     }
     if (hemi.current) {
-      hemi.current.intensity = THREE.MathUtils.lerp(0.9, 0.08, night);
-      hemi.current.color.set("#dfe9ff").lerp(tmp.c.set("#2a3550"), night);
+      hemi.current.intensity = THREE.MathUtils.lerp(1.1, 0.18, night);
+      samplePalette(t, "top", hemi.current.color).lerp(tmp.c.set("#ffffff"), 0.45);
     }
-    if (sky.current) {
-      const u = sky.current.material.uniforms;
-      u.sunPosition.value.copy(tmp.sunPos);
-      u.rayleigh.value = THREE.MathUtils.lerp(1.2, 3, golden);
-      u.turbidity.value = THREE.MathUtils.lerp(6, 10, golden);
-    }
-    fog.color.set("#d8cdbd").lerp(tmp.c.set("#e9a87a"), golden * 0.7).lerp(tmp.c.set("#070a14"), night);
+    const su = skyMaterial.uniforms;
+    samplePalette(t, "top", su.uTop.value);
+    samplePalette(t, "horizon", su.uHorizon.value);
+    samplePalette(t, "ground", su.uGround.value);
+    samplePalette(t, "sun", su.uSunColor.value);
+    su.uSunDir.value.copy(tmp.sunPos);
+    su.uSunVisible.value = smoothstep(-0.08, 0.02, tmp.sunPos.y);
+    // Fog = horizon colour, so the ground dissolves seamlessly into the sky
+    fog.color.copy(su.uHorizon.value).lerp(su.uGround.value, 0.25);
     starMat.opacity = night;
 
     // Interiors and pool come alive at dusk; values > 1 feed the Bloom pass
@@ -331,7 +401,7 @@ export function VillaScene({
   return (
     <>
       <primitive attach="fog" object={fog} />
-      <Sky ref={sky} distance={4500} mieCoefficient={0.005} mieDirectionalG={0.8} />
+      <SkyDome />
       <Stars material={starMat} />
       <hemisphereLight ref={hemi} args={["#dfe9ff", "#3b4a33", 0.9]} />
       <directionalLight

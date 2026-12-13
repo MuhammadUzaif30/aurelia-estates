@@ -43,3 +43,6 @@ next-env.d.ts
 /src/generated/prisma
 
 !.env.example
+
+# copied from node_modules on install
+/public/vendor

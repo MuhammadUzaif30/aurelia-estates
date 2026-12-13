@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Moon, Sun, SunMoon } from "lucide-react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,7 @@ export function Hero3D({ fallbackImage, children }: { fallbackImage: string; chi
   const [chapter, setChapter] = useState(0);
   const [capability, setCapability] = useState<Capability | null>(null);
   const [inView, setInView] = useState(true);
-  const [ready, setReady] = useState(false);
+  const [rendered, setRendered] = useState(false);
   const preloaded = usePreloaded();
 
   useEffect(() => {
@@ -91,13 +91,8 @@ export function Hero3D({ fallbackImage, children }: { fallbackImage: string; chi
     { scope: section },
   );
 
-  // Fade the canvas in once the first frames are drawn and the preloader is gone
-  useEffect(() => {
-    if (capability && capability !== "none" && preloaded) {
-      const id = setTimeout(() => setReady(true), 400);
-      return () => clearTimeout(id);
-    }
-  }, [capability, preloaded]);
+  // Cross-fade from the photo only once real frames exist and the intro is done
+  const onRendered = useCallback(() => setRendered(true), []);
 
   const setTimeMode = (m: TimeMode) => {
     modeRef.current = m;
@@ -105,6 +100,7 @@ export function Hero3D({ fallbackImage, children }: { fallbackImage: string; chi
   };
 
   const show3D = capability === "high" || capability === "low";
+  const ready = show3D && rendered && preloaded;
 
   return (
     <section ref={section} className={cn("relative", show3D ? "h-[480vh]" : "h-auto")} aria-label="Introduction">
@@ -121,7 +117,7 @@ export function Hero3D({ fallbackImage, children }: { fallbackImage: string; chi
         />
         {show3D && (
           <div className={cn("absolute inset-0 transition-opacity duration-[1.5s]", ready ? "opacity-100" : "opacity-0")}>
-            <HeroCanvas progress={progress} mode={modeRef} pointer={pointer} initialQuality={capability} active={inView} />
+            <HeroCanvas progress={progress} mode={modeRef} pointer={pointer} initialQuality={capability} active={inView} onReady={onRendered} />
           </div>
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ink/40 via-transparent to-ink/80" />
