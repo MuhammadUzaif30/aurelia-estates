@@ -38,11 +38,11 @@ function Select({
 }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="eyebrow text-[0.6rem]!">{label}</span>
+      <span className="field-label">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 cursor-pointer appearance-none rounded-lg border border-input bg-ink-soft px-3 pr-8 text-sm outline-none transition-colors hover:border-stone/50 focus-visible:border-gold"
+        className="h-10 cursor-pointer appearance-none rounded-lg border border-input bg-surface px-3 pr-8 text-sm outline-none transition-colors hover:border-subtle/50 focus-visible:border-brand"
         style={{
           backgroundImage:
             "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a8a29a'><path d='M1 1l4 4 4-4'/></svg>\")",
@@ -95,7 +95,7 @@ export function FilterBar({ areas }: { areas: string[] }) {
               onClick={() => set({ purpose: value, minPrice: undefined, maxPrice: undefined })}
               className={cn(
                 "rounded-full px-5 py-1.5 text-sm transition-colors",
-                f.purpose === value ? "bg-bone text-ink" : "text-stone hover:text-foreground",
+                f.purpose === value ? "bg-contrast text-canvas" : "text-subtle hover:text-foreground",
               )}
             >
               {label}
@@ -111,14 +111,14 @@ export function FilterBar({ areas }: { areas: string[] }) {
             set({ q: q || undefined });
           }}
         >
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-stone" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
           <input
             key={f.q ?? ""}
             name="q"
             defaultValue={f.q}
             placeholder="Search by name or neighbourhood"
             aria-label="Search properties"
-            className="h-10 w-full rounded-full border border-input bg-ink-soft pr-4 pl-10 text-sm outline-none placeholder:text-stone/70 focus-visible:border-gold"
+            className="h-10 w-full rounded-full border border-input bg-surface pr-4 pl-10 text-sm outline-none placeholder:text-subtle/70 focus-visible:border-brand"
           />
         </form>
 
@@ -139,7 +139,7 @@ export function FilterBar({ areas }: { areas: string[] }) {
                 onClick={() => set({ view: value === "grid" ? undefined : value })}
                 className={cn(
                   "grid size-8 place-items-center rounded-full transition-colors",
-                  active ? "bg-bone text-ink" : "text-stone hover:text-foreground",
+                  active ? "bg-contrast text-canvas" : "text-subtle hover:text-foreground",
                 )}
               >
                 <Icon className="size-4" />
@@ -202,7 +202,7 @@ export function FilterBar({ areas }: { areas: string[] }) {
         <button
           type="button"
           onClick={() => startTransition(() => router.replace(f.view ? `${pathname}?view=${f.view}` : pathname, { scroll: false }))}
-          className="mt-4 inline-flex items-center gap-1.5 text-sm text-stone transition-colors hover:text-gold"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm text-subtle transition-colors hover:text-brand"
         >
           <X className="size-3.5" /> Clear filters
         </button>

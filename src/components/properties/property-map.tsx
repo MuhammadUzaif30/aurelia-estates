@@ -5,15 +5,23 @@ import { useRouter } from "next/navigation";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { PropertyCardView } from "@/lib/view-models";
+import type { Theme } from "@/lib/theme";
+import { useTheme } from "@/lib/use-theme";
 
 // Free vector tiles from OpenFreeMap, no API key.
-const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+// Basemap follows the site theme: light "positron" for Limestone, dark for Noir
+const styleUrl = (theme: Theme) => `https://tiles.openfreemap.org/styles/${theme === "noir" ? "dark" : "positron"}`;
+const BUILDING_COLORS: Record<Theme, [string, string, string]> = {
+  noir: ["#1d1c1a", "#3a352d", "#5a4f3d"],
+  limestone: ["#ebe6dc", "#d9cfbf", "#c2b296"],
+};
 
 type Pin = Pick<PropertyCardView, "slug" | "title" | "price" | "latitude" | "longitude"> &
   Partial<Pick<PropertyCardView, "image" | "location">>;
 
 /** Real 3D buildings extruded from OpenMapTiles height data, lit in brand colours. */
-function addBuildings(map: MapLibreMap) {
+function addBuildings(map: MapLibreMap, theme: Theme) {
+  const [low, mid, high] = BUILDING_COLORS[theme];
   if (map.getLayer("buildings-3d")) return;
   map.addLayer({
     id: "buildings-3d",
@@ -22,7 +30,7 @@ function addBuildings(map: MapLibreMap) {
     "source-layer": "building",
     minzoom: 13,
     paint: {
-      "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0], 0, "#1d1c1a", 120, "#3a352d", 300, "#5a4f3d"],
+      "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0], 0, low, 120, mid, 300, high],
       "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["get", "render_height"], 0]],
       "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
       "fill-extrusion-opacity": 0.9,
@@ -35,7 +43,7 @@ function pinElement(label: string, highlight: boolean) {
   el.type = "button";
   el.className = highlight
     ? "map-pin map-pin--hero"
-    : "rounded-full bg-bone px-3 py-1 font-mono text-xs text-ink shadow-lg transition-transform hover:scale-110 hover:bg-gold";
+    : "rounded-full bg-contrast px-3 py-1 tabular-nums text-xs text-canvas shadow-lg transition-transform hover:scale-110 hover:bg-brand";
   if (highlight) {
     el.innerHTML = `<span class="map-pin__pulse"></span><span class="map-pin__dot"></span>`;
   } else {
@@ -60,7 +68,17 @@ export function PropertyMap({
   variant?: "list" | "detail";
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const router = useRouter();
+  const theme = useTheme();
+  const themeRef = useRef(theme);
+
+  // Theme switched while the map is open: swap the basemap in place (markers are DOM, so they stay)
+  useEffect(() => {
+    if (themeRef.current === theme) return;
+    themeRef.current = theme;
+    mapRef.current?.setStyle(styleUrl(theme));
+  }, [theme]);
 
   useEffect(() => {
     const el = container.current;
@@ -79,7 +97,7 @@ export function PropertyMap({
       const first = properties[0];
       map = new Map({
         container: el,
-        style: STYLE_URL,
+        style: styleUrl(themeRef.current),
         center: variant === "detail" && first ? [first.longitude, first.latitude] : [55.2, 25.13],
         zoom: variant === "detail" ? 10.5 : 10,
         pitch: 0,
@@ -92,7 +110,9 @@ export function PropertyMap({
         if (e.ctrlKey || e.metaKey) map?.scrollZoom.enable();
         else map?.scrollZoom.disable();
       });
-      map.on("load", () => map && addBuildings(map));
+      mapRef.current = map;
+      // style.load fires for the first style and again after every theme swap
+      map.on("style.load", () => map && addBuildings(map, themeRef.current));
 
       if (variant === "detail" && first) {
         markers.push(new Marker({ element: pinElement(first.price, true) }).setLngLat([first.longitude, first.latitude]).addTo(map));
@@ -137,8 +157,8 @@ export function PropertyMap({
           card.href = `/properties/${p.slug}`;
           card.className = "block";
           card.innerHTML = `${p.image ? `<img src="${p.image.url.replace(/w=\d+/, "w=520")}" alt="" class="h-32 w-full rounded-lg object-cover" />` : ""}
-            <span class="mt-3 block font-display text-xl leading-tight text-bone"></span>
-            <span class="mt-1 block font-mono text-xs text-gold"></span>`;
+            <span class="mt-3 block font-display text-xl leading-tight text-contrast"></span>
+            <span class="mt-1 block tabular-nums text-xs text-brand"></span>`;
           // Text via textContent (never innerHTML) to avoid injecting listing data as markup
           const spans = card.querySelectorAll("span");
           spans[0].textContent = p.title;
@@ -162,6 +182,7 @@ export function PropertyMap({
       io?.disconnect();
       markers.forEach((m) => m.remove());
       map?.remove();
+      mapRef.current = null;
     };
   }, [properties, router, variant]);
 

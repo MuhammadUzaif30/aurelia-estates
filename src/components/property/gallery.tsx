@@ -50,7 +50,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
           <ViewTransition name={`photo-${slug}`} share="morph" default="none">
             <Image src={hero.url} alt={hero.alt} fill priority sizes="(min-width: 768px) 75vw, 100vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.03]" />
           </ViewTransition>
-          <span className="absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-ink/70 px-4 py-2 text-xs backdrop-blur">
+          <span className="on-dark absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-canvas/70 px-4 py-2 text-xs backdrop-blur">
             <Expand className="size-3.5" /> {images.length} photos
           </span>
         </button>
@@ -69,7 +69,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
 
       {open && (
         <div
-          className="fixed inset-0 z-[60] flex flex-col bg-ink/95 backdrop-blur-xl animate-in fade-in duration-300"
+          className="on-dark fixed inset-0 z-[60] flex flex-col bg-canvas/95 backdrop-blur-xl animate-in fade-in duration-300"
           role="dialog"
           aria-modal="true"
           aria-label={`${title} photo gallery`}
@@ -81,7 +81,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
           }}
         >
           <div className="flex items-center justify-between px-6 py-5">
-            <span className="font-mono text-sm text-stone">
+            <span className="tabular-nums text-sm text-subtle">
               {String(index + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}
             </span>
             <button type="button" onClick={() => setIndex(null)} className="grid size-10 place-items-center rounded-full hover:bg-muted" aria-label="Close gallery" autoFocus>
@@ -99,7 +99,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
                   key={label}
                   type="button"
                   onClick={() => go(dir)}
-                  className={cn("absolute top-1/2 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-ink/60 backdrop-blur hover:bg-gold hover:text-ink", pos)}
+                  className={cn("absolute top-1/2 grid size-12 -translate-y-1/2 place-items-center rounded-full bg-canvas/60 backdrop-blur hover:bg-brand hover:text-canvas", pos)}
                   aria-label={label}
                 >
                   <Icon className="size-5" />
@@ -112,7 +112,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
                 key={img.url}
                 type="button"
                 onClick={() => setIndex(i)}
-                className={cn("relative h-14 w-20 shrink-0 overflow-hidden rounded-md transition-opacity", i === index ? "ring-2 ring-gold" : "opacity-50 hover:opacity-100")}
+                className={cn("relative h-14 w-20 shrink-0 overflow-hidden rounded-md transition-opacity", i === index ? "ring-2 ring-brand" : "opacity-50 hover:opacity-100")}
                 aria-label={`Show photo ${i + 1}`}
                 aria-current={i === index}
               >

@@ -84,10 +84,10 @@ export function Preloader() {
 
   return (
     <div ref={root} className="preloader fixed inset-0 z-[150]" aria-hidden>
-      <div data-curtain="top" className="absolute inset-x-0 top-0 h-1/2 bg-ink" />
-      <div data-curtain="bottom" className="absolute inset-x-0 bottom-0 h-1/2 bg-ink" />
+      <div data-curtain="top" className="absolute inset-x-0 top-0 h-1/2 bg-canvas" />
+      <div data-curtain="bottom" className="absolute inset-x-0 bottom-0 h-1/2 bg-canvas" />
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-8">
-        <svg data-preloader-fade viewBox="0 0 120 120" className="size-28 text-gold" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <svg data-preloader-fade viewBox="0 0 120 120" className="size-28 text-brand" fill="none" stroke="currentColor" strokeWidth="1.2">
           {/* Monogram: an "A" formed by a roofline over a doorway */}
           <path
             data-draw
@@ -100,7 +100,7 @@ export function Preloader() {
           <span className="font-display text-3xl">Aurelia</span>
           <span className="eyebrow">Estates</span>
         </div>
-        <span data-preloader-fade ref={count} className="absolute right-8 bottom-8 font-mono text-sm text-stone tabular-nums">
+        <span data-preloader-fade ref={count} className="absolute right-8 bottom-8 tabular-nums text-sm text-subtle tabular-nums">
           000
         </span>
       </div>

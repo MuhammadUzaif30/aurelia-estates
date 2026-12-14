@@ -13,15 +13,15 @@ export default async function AgentsPage() {
 
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
-      <p className="eyebrow">— The people</p>
+      <p className="eyebrow">The people</p>
       <h1 className="mt-4 max-w-4xl text-display-lg leading-none">
-        Advisors who know every <em className="text-gold">street</em>.
+        Advisors who know every <em className="text-brand">street</em>.
       </h1>
 
       <ul className="mt-20 grid gap-x-8 gap-y-16 sm:grid-cols-2 lg:grid-cols-3">
         {agents.map((a, i) => (
           <li key={a.id}>
-            <Link href={`/agents/${a.slug}`} className="group block" data-cursor="Meet">
+            <Link href={`/agents/${a.slug}`} className="group block">
               <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted">
                 <Image
                   src={a.photoUrl}
@@ -34,11 +34,11 @@ export default async function AgentsPage() {
               </div>
               <div className="mt-5 flex items-baseline justify-between">
                 <h2 className="text-3xl">{a.name}</h2>
-                <span className="font-mono text-xs text-stone">
+                <span className="tabular-nums text-xs text-subtle">
                   {a._count.properties} {a._count.properties === 1 ? "listing" : "listings"}
                 </span>
               </div>
-              <p className="mt-1 text-sm text-gold">{a.title}</p>
+              <p className="mt-1 text-sm text-brand">{a.title}</p>
             </Link>
           </li>
         ))}

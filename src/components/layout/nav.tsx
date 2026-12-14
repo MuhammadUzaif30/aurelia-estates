@@ -13,8 +13,8 @@ export const NAV = [
 export function Logo({ className }: { className?: string }) {
   return (
     <Link href="/" className={cn("group flex items-baseline gap-2", className)} aria-label="Aurelia Estates — home">
-      <span className="font-display text-2xl tracking-tight">Aurelia</span>
-      <span className="eyebrow text-[0.6rem]! transition-colors group-hover:text-gold">Estates</span>
+      <span className="font-display text-2xl">Aurelia</span>
+      <span className="eyebrow text-[0.6rem]! transition-colors group-hover:text-brand">Estates</span>
     </Link>
   );
 }
