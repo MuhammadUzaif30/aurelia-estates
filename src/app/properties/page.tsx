@@ -16,8 +16,8 @@ export const metadata: Metadata = {
 export default function PropertiesPage(props: PageProps<"/properties">) {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
-      <p className="eyebrow">— The collection</p>
-      <SplitReveal as="h1" immediate by="chars" className="mt-4 text-display-lg leading-none">
+      <p className="eyebrow">The collection</p>
+      <SplitReveal as="h1" immediate by="words" className="mt-4 text-display-lg leading-none">
         Properties
       </SplitReveal>
 
@@ -45,14 +45,14 @@ async function Results({ searchParams }: Pick<PageProps<"/properties">, "searchP
 
   return (
     <section className="mt-12" aria-live="polite">
-      <p className="eyebrow border-b border-border pb-4">
+      <p className="meta-label border-b border-border pb-4">
         {properties.length} {properties.length === 1 ? "home" : "homes"} found
       </p>
 
       {properties.length === 0 ? (
         <div className="py-32 text-center">
-          <p className="font-display text-4xl">Nothing matches — yet.</p>
-          <p className="mt-3 text-stone">Try widening your filters, or ask us about off-market homes.</p>
+          <p className="font-display text-4xl">Nothing matches yet.</p>
+          <p className="mt-3 text-subtle">Try widening your filters, or ask us about off-market homes.</p>
         </div>
       ) : filters.view === "map" ? (
         <PropertyMap properties={properties} className="mt-8 h-[70vh] overflow-hidden rounded-xl border border-border" />

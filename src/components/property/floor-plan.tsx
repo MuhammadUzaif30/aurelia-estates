@@ -82,7 +82,7 @@ export function FloorPlan({
           const on = active?.name === r.name;
           return (
             <g key={r.name} onPointerEnter={() => setActive(r)} onPointerLeave={() => setActive(null)} className="cursor-crosshair">
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} className={cn("transition-[fill] duration-500", on ? "fill-gold/15" : "fill-transparent")} />
+              <rect x={r.x} y={r.y} width={r.w} height={r.h} className={cn("transition-[fill] duration-500", on ? "fill-brand/15" : "fill-transparent")} />
               <rect
                 data-draw
                 x={r.x}
@@ -91,18 +91,18 @@ export function FloorPlan({
                 height={r.h}
                 pathLength={1}
                 strokeDasharray="1"
-                className={cn("fill-none transition-[stroke] duration-500", on ? "stroke-gold" : "stroke-bone/50")}
+                className={cn("fill-none transition-[stroke] duration-500", on ? "stroke-brand" : "stroke-contrast/50")}
                 strokeWidth={on ? 2.5 : 1.5}
                 vectorEffect="non-scaling-stroke"
               />
-              <text data-label x={r.x + 12} y={r.y + 26} className={cn("font-mono text-[11px] tracking-widest uppercase transition-[fill]", on ? "fill-gold" : "fill-stone")}>
+              <text data-label x={r.x + 12} y={r.y + 26} className={cn("text-[13px] font-medium transition-[fill]", on ? "fill-brand" : "fill-subtle")}>
                 {r.w < 120 ? shortName(r.name) : r.name}
               </text>
             </g>
           );
         })}
       </svg>
-      <div className="mt-4 flex h-6 items-baseline justify-between font-mono text-xs text-stone">
+      <div className="mt-4 flex h-6 items-baseline justify-between tabular-nums text-xs text-subtle">
         <span>Indicative layout · not to scale</span>
         <span className={cn("transition-opacity duration-300", active ? "opacity-100" : "opacity-0")}>
           {active && `${active.name} · ~${Math.round((active.w * active.h * sqftPerUnit) / 10) * 10} sq ft`}

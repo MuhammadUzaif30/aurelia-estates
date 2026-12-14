@@ -20,9 +20,9 @@ export default async function AboutPage() {
 
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
-      <p className="eyebrow">— Our story</p>
+      <p className="eyebrow">Our story</p>
       <h1 className="mt-4 max-w-5xl text-display-lg leading-[0.95]">
-        A small agency with an <em className="text-gold">uncompromising</em> eye for homes.
+        A small agency with an <em className="text-brand">uncompromising</em> eye for homes.
       </h1>
 
       <div className="relative mt-20 aspect-[21/9] overflow-hidden rounded-xl">
@@ -37,11 +37,11 @@ export default async function AboutPage() {
       </div>
 
       <section className="mt-24 grid gap-12 md:grid-cols-2">
-        <p className="text-2xl leading-relaxed text-bone/90">
+        <p className="text-2xl leading-relaxed text-contrast/90">
           Aurelia began with a simple idea: the search for a home should feel as considered as the home itself. We
           represent a small number of exceptional properties, and we know each one intimately.
         </p>
-        <p className="leading-relaxed text-stone">
+        <p className="leading-relaxed text-subtle">
           Our advisors live in the neighbourhoods they sell. They know which terraces catch the evening light, which
           streets are quiet at night and which developments are worth waiting for. When you enquire, you speak to a
           person — not a call centre — and you&apos;ll hear back within the hour.
@@ -55,30 +55,30 @@ export default async function AboutPage() {
           ["Neighbourhoods", String(stats.neighbourhoods).padStart(2, "0")],
         ].map(([label, value]) => (
           <div key={label} className="bg-background p-10">
-            <dt className="eyebrow">{label}</dt>
+            <dt className="meta-label">{label}</dt>
             <dd className="mt-4 font-display text-display-md leading-none">{value}</dd>
           </div>
         ))}
       </dl>
 
-      <section className="mt-32">
-        <p className="eyebrow">— What we believe</p>
+      <section className="mt-24 md:mt-32">
+        <p className="eyebrow">What we believe</p>
         <ul className="mt-10">
           {VALUES.map(([title, body], i) => (
             <li key={title} className="grid gap-4 border-t border-border py-10 md:grid-cols-[6rem_1fr_2fr]">
-              <span className="font-mono text-sm text-gold">0{i + 1}</span>
+              <span className="tabular-nums text-sm text-brand">0{i + 1}</span>
               <h2 className="text-4xl">{title}</h2>
-              <p className="text-lg text-stone">{body}</p>
+              <p className="text-lg text-subtle">{body}</p>
             </li>
           ))}
         </ul>
       </section>
 
       <div className="mt-20 flex flex-wrap gap-4">
-        <Link href="/agents" className="rounded-full bg-gold px-7 py-3.5 text-ink transition-colors hover:bg-bone">
+        <Link href="/agents" className="rounded-full bg-brand px-7 py-3.5 text-canvas transition-colors hover:bg-contrast">
           Meet the team
         </Link>
-        <Link href="/properties" className="rounded-full border border-border px-7 py-3.5 transition-colors hover:border-gold hover:text-gold">
+        <Link href="/properties" className="rounded-full border border-border px-7 py-3.5 transition-colors hover:border-brand hover:text-brand">
           Browse homes
         </Link>
       </div>

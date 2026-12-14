@@ -36,7 +36,7 @@ export async function generateMetadata(props: PageProps<"/properties/[slug]">): 
 export default function PropertyPage(props: PageProps<"/properties/[slug]">) {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-28 md:px-10">
-      <Link href="/properties" className="inline-flex items-center gap-2 text-sm text-stone transition-colors hover:text-gold">
+      <Link href="/properties" className="inline-flex items-center gap-2 text-sm text-subtle transition-colors hover:text-brand">
         <ArrowLeft className="size-4" /> All properties
       </Link>
       <Suspense fallback={<DetailSkeleton />}>
@@ -71,13 +71,13 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
               {propertyTypeLabel[p.type]} · {p.area}, {p.city}
             </span>
           </div>
-          <SplitReveal as="h1" immediate by="chars" className="mt-5 text-display-lg leading-[0.95]">
+          <SplitReveal as="h1" immediate by="words" className="mt-5 text-display-lg leading-[0.95]">
             {p.title}
           </SplitReveal>
-          {p.tagline && <p className="mt-3 font-display text-2xl text-stone italic">{p.tagline}</p>}
+          {p.tagline && <p className="mt-3 font-display text-2xl text-subtle italic">{p.tagline}</p>}
         </div>
         <div className="flex items-center gap-4">
-          <p className="font-mono text-3xl text-gold">{price}</p>
+          <p className="tabular-nums text-3xl text-brand">{price}</p>
           <FavoriteButton slug={p.slug} title={p.title} className="border border-border" />
         </div>
       </header>
@@ -86,13 +86,14 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
         <Gallery images={p.images.map((i) => ({ url: i.url, alt: i.alt }))} title={p.title} slug={p.slug} />
       </div>
 
-      <div className="mt-16 grid gap-16 lg:grid-cols-[1fr_26rem]">
+      <div className="mt-16 grid gap-16 lg:grid-cols-[1fr_22rem] lg:gap-12 xl:grid-cols-[1fr_26rem] xl:gap-16">
         <div>
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-5">
+          {/* As many equal columns as there are specs (4 or 5), so no empty cell */}
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
             {specs.map(({ icon: Icon, label, value }) => (
               <div key={label} className="bg-background p-5">
-                <Icon className="size-5 text-gold" />
-                <dt className="eyebrow mt-4 text-[0.6rem]!">{label}</dt>
+                <Icon className="size-5 text-brand" />
+                <dt className="meta-label mt-4">{label}</dt>
                 <dd className="mt-1 font-display text-2xl">{value}</dd>
               </div>
             ))}
@@ -105,14 +106,14 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
           )}
 
           <section className="mt-16">
-            <p className="eyebrow">— About this home</p>
-            <SplitReveal as="p" by="lines" className="mt-6 text-xl leading-relaxed text-bone/90 md:text-2xl">
+            <p className="eyebrow">About this home</p>
+            <SplitReveal as="p" by="lines" className="mt-6 text-xl leading-relaxed text-contrast/90 md:text-2xl">
               {p.description}
             </SplitReveal>
           </section>
 
           <section className="mt-16">
-            <p className="eyebrow">— Floor plan</p>
+            <p className="eyebrow">Floor plan</p>
             <div className="mt-6 rounded-xl border border-border p-6 md:p-8">
               <FloorPlan bedrooms={p.bedrooms} bathrooms={p.bathrooms} areaSqft={p.areaSqft} commercial={p.type === "COMMERCIAL"} />
             </div>
@@ -120,11 +121,11 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
 
           {p.amenities.length > 0 && (
             <section className="mt-16">
-              <p className="eyebrow">— Amenities</p>
+              <p className="eyebrow">Amenities</p>
               <Reveal as="ul" stagger={0.05} y={16} className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
                 {p.amenities.map((a) => (
                   <li key={a} className="flex items-center gap-3 border-b border-border pb-4">
-                    <Check className="size-4 text-gold" /> {a}
+                    <Check className="size-4 text-brand" /> {a}
                   </li>
                 ))}
               </Reveal>
@@ -132,8 +133,8 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
           )}
 
           <section className="mt-16">
-            <p className="eyebrow">— Location</p>
-            <p className="mt-4 text-stone">{p.address}</p>
+            <p className="eyebrow">Location</p>
+            <p className="mt-4 text-subtle">{p.address}</p>
             <PropertyMap
               properties={[{ slug: p.slug, title: p.title, price, latitude: p.latitude, longitude: p.longitude }]}
               variant="detail"
@@ -143,16 +144,16 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
         </div>
 
         <aside className="lg:sticky lg:top-28 lg:self-start">
-          <div className="rounded-2xl border border-border bg-ink-soft p-8">
+          <div className="rounded-2xl border border-border bg-surface p-8">
             {closed ? (
               <div className="py-6">
                 <p className="font-display text-3xl">This home has found its owner.</p>
-                <p className="mt-3 text-stone">Tell us what you loved about it and we&apos;ll find you something similar.</p>
+                <p className="mt-3 text-subtle">Tell us what you loved about it and we&apos;ll find you something similar.</p>
                 <EnquiryForm className="mt-8" />
               </div>
             ) : (
               <>
-                <p className="eyebrow">— Enquire</p>
+                <p className="eyebrow">Enquire</p>
                 <p className="mt-3 font-display text-3xl leading-tight">Arrange a private viewing</p>
                 <EnquiryForm propertyId={p.id} propertyTitle={p.title} className="mt-8" />
               </>
@@ -162,16 +163,16 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
           {p.agent && (
             <Link
               href={`/agents/${p.agent.slug}`}
-              className="mt-6 flex items-center gap-4 rounded-2xl border border-border p-5 transition-colors hover:border-gold/40"
+              className="mt-6 flex items-center gap-4 rounded-2xl border border-border p-5 transition-colors hover:border-brand/40"
             >
               <div className="relative size-14 shrink-0 overflow-hidden rounded-full">
                 <Image src={p.agent.photoUrl} alt={p.agent.name} fill sizes="56px" className="object-cover" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{p.agent.name}</p>
-                <p className="truncate text-sm text-stone">{p.agent.title}</p>
+                <p className="truncate text-sm text-subtle">{p.agent.title}</p>
               </div>
-              <Phone className="size-4 text-gold" />
+              <Phone className="size-4 text-brand" />
             </Link>
           )}
         </aside>
@@ -188,10 +189,10 @@ async function Similar({ id, type, purpose }: { id: string; type: string; purpos
   const similar = (await getSimilarProperties(id, type, purpose)).map(toCardView);
   if (similar.length === 0) return null;
   return (
-    <section className="mt-32">
+    <section className="mt-24 md:mt-32">
       <div className="flex items-end justify-between border-b border-border pb-6">
         <h2 className="text-display-md">You may also like</h2>
-        <Link href="/properties" className="text-sm text-stone hover:text-gold">
+        <Link href="/properties" className="text-sm text-subtle hover:text-brand">
           View all →
         </Link>
       </div>

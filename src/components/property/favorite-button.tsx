@@ -19,8 +19,8 @@ export function FavoriteButton({ slug, title, className }: { slug: string; title
       aria-pressed={saved}
       aria-label={saved ? `Remove ${title} from saved homes` : `Save ${title}`}
       className={cn(
-        "grid size-10 place-items-center rounded-full bg-ink/60 backdrop-blur transition-all duration-300 hover:scale-110 active:scale-95",
-        saved ? "text-gold" : "text-bone",
+        "grid size-10 place-items-center rounded-full bg-canvas/60 backdrop-blur transition-all duration-300 hover:scale-110 active:scale-95",
+        saved ? "text-brand" : "text-contrast",
         className,
       )}
     >

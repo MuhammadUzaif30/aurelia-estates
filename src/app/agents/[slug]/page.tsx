@@ -22,7 +22,7 @@ export async function generateMetadata(props: PageProps<"/agents/[slug]">): Prom
 export default function AgentPage(props: PageProps<"/agents/[slug]">) {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-28 md:px-10">
-      <Link href="/agents" className="inline-flex items-center gap-2 text-sm text-stone transition-colors hover:text-gold">
+      <Link href="/agents" className="inline-flex items-center gap-2 text-sm text-subtle transition-colors hover:text-brand">
         <ArrowLeft className="size-4" /> All advisors
       </Link>
       <Suspense fallback={<div className="mt-10 h-[28rem] animate-pulse rounded-xl bg-muted" />}>
@@ -44,14 +44,14 @@ async function AgentDetail({ params }: Pick<PageProps<"/agents/[slug]">, "params
           <Image src={a.photoUrl} alt={a.name} fill priority sizes="(min-width: 768px) 22rem, 100vw" className="object-cover" />
         </div>
         <div>
-          <p className="eyebrow">— {a.title}</p>
+          <p className="eyebrow">{a.title}</p>
           <h1 className="mt-4 text-display-lg leading-none">{a.name}</h1>
-          <p className="mt-8 max-w-xl text-xl text-bone/90">{a.bio}</p>
+          <p className="mt-8 max-w-xl text-xl text-contrast/90">{a.bio}</p>
           <div className="mt-10 flex flex-wrap gap-3">
-            <a href={`tel:${a.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 text-ink transition-colors hover:bg-bone">
+            <a href={`tel:${a.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-canvas transition-colors hover:bg-contrast">
               <Phone className="size-4" /> {a.phone}
             </a>
-            <a href={`mailto:${a.email}`} className="inline-flex items-center gap-2 rounded-full border border-border px-6 py-3 transition-colors hover:border-gold hover:text-gold">
+            <a href={`mailto:${a.email}`} className="inline-flex items-center gap-2 rounded-full border border-border px-6 py-3 transition-colors hover:border-brand hover:text-brand">
               <Mail className="size-4" /> Email {a.name.split(" ")[0]}
             </a>
           </div>
@@ -59,10 +59,12 @@ async function AgentDetail({ params }: Pick<PageProps<"/agents/[slug]">, "params
       </section>
 
       {a.properties.length > 0 && (
-        <section className="mt-32">
+        <section className="mt-24 md:mt-32">
           <div className="flex items-end justify-between border-b border-border pb-6">
             <h2 className="text-display-md">Listings by {a.name.split(" ")[0]}</h2>
-            <span className="eyebrow">{String(a.properties.length).padStart(2, "0")}</span>
+            <span className="meta-label">
+              {a.properties.length} {a.properties.length === 1 ? "home" : "homes"}
+            </span>
           </div>
           <PropertyGrid properties={a.properties.map(toCardView)} className="mt-10" />
         </section>

@@ -3,14 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Heart, Menu, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Heart, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFavorites } from "@/lib/favorites";
+import { useLenis } from "@/components/motion/smooth-scroll";
+import { HeaderSearch } from "./header-search";
 import { Logo, NAV } from "./nav";
+import { ThemeSwitch, ThemeToggle } from "./theme-toggle";
 
-export function SiteHeader() {
+const MENU = [{ href: "/", label: "Home" }, ...NAV, { href: "/favorites", label: "Saved homes" }];
+
+const isActive = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+export function SiteHeader({ phone, email }: { phone?: string; email?: string }) {
   const pathname = usePathname();
   const favorites = useFavorites();
+  const lenis = useLenis();
   const [scrolled, setScrolled] = useState(false);
   // Menu is "open for a given path": navigating anywhere closes it without an effect
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -23,39 +32,53 @@ export function SiteHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Lock page scroll while the menu is open
+  // While the menu is open: lock page scroll (native and Lenis), close on Escape
   useEffect(() => {
-    document.documentElement.style.overflow = open ? "hidden" : "";
-  }, [open]);
+    if (!open) return;
+    const root = document.documentElement;
+    root.style.overflow = "hidden";
+    lenis?.stop();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpenOn(null);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      root.style.overflow = "";
+      lenis?.start();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, lenis]);
 
   return (
     <header
       className={cn(
         "fixed inset-x-0 top-0 z-50 transition-[background-color,backdrop-filter,border-color] duration-500",
-        scrolled || open
-          ? "border-b border-border bg-ink/70 backdrop-blur-xl"
-          : "border-b border-transparent bg-transparent",
+        // Transparent over the homepage hero's dark photo: keep light text there
+        pathname === "/" && !scrolled && !open && "on-dark",
+        open
+          ? "border-b border-border bg-canvas"
+          : scrolled
+            ? "border-b border-border bg-canvas/75 backdrop-blur-xl"
+            : "border-b border-transparent bg-transparent",
       )}
     >
       <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-6 md:px-10">
         <Logo />
 
-        <nav className="hidden items-center gap-10 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-8 md:flex lg:gap-10" aria-label="Main">
           {NAV.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isActive(pathname, item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
                   "relative text-sm transition-colors hover:text-foreground",
-                  active ? "text-foreground" : "text-stone",
+                  active ? "text-foreground" : "text-subtle",
                 )}
               >
                 {item.label}
                 <span
                   className={cn(
-                    "absolute -bottom-1.5 left-0 h-px bg-gold transition-all duration-500 ease-out-expo",
+                    "absolute -bottom-1.5 left-0 h-px bg-brand transition-all duration-500 ease-out-expo",
                     active ? "w-full" : "w-0",
                   )}
                 />
@@ -64,34 +87,39 @@ export function SiteHeader() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 md:gap-2">
+          {!open && <HeaderSearch />}
+          <ThemeToggle className="hidden md:grid" />
           <Link
             href="/favorites"
-            className="relative grid size-10 place-items-center rounded-full text-stone transition-colors hover:text-foreground"
+            className="relative grid size-10 place-items-center rounded-full text-subtle transition-colors hover:text-foreground"
             aria-label={`Saved homes (${favorites.length})`}
           >
             <Heart className="size-[18px]" />
             {favorites.length > 0 && (
-              <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-gold font-mono text-[0.6rem] text-ink">
+              <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-brand tabular-nums text-[0.6rem] text-canvas">
                 {favorites.length}
               </span>
             )}
           </Link>
           <Link
             href="/contact"
-            className="hidden rounded-full border border-gold/40 px-5 py-2 text-sm text-gold transition-colors hover:bg-gold hover:text-ink md:inline-block"
+            className="ml-1 hidden rounded-full border border-brand/40 px-5 py-2 text-sm text-brand transition-colors hover:bg-brand hover:text-canvas lg:inline-block"
           >
             Book a viewing
           </Link>
           <button
             type="button"
-            className="grid size-10 place-items-center rounded-full md:hidden"
+            className="-mr-2 grid size-10 place-items-center rounded-full md:hidden"
             onClick={() => setOpenOn(open ? null : pathname)}
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"}
           >
-            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+            <span className="relative block size-5">
+              <Menu className={cn("absolute inset-0 size-5 transition-[opacity,rotate] duration-300", open ? "rotate-90 opacity-0" : "opacity-100")} />
+              <X className={cn("absolute inset-0 size-5 transition-[opacity,rotate] duration-300", open ? "opacity-100" : "-rotate-90 opacity-0")} />
+            </span>
           </button>
         </div>
       </div>
@@ -99,18 +127,73 @@ export function SiteHeader() {
       {open && (
         <nav
           id="mobile-menu"
-          className="h-[calc(100dvh-4.5rem)] border-t border-border bg-ink px-6 py-10 md:hidden"
           aria-label="Mobile"
+          data-lenis-prevent
+          className="fixed inset-x-0 top-18 bottom-0 flex flex-col overflow-y-auto overscroll-contain bg-canvas px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] animate-in fade-in duration-300 md:hidden"
         >
-          <ul className="space-y-6">
-            {[{ href: "/", label: "Home" }, ...NAV, { href: "/favorites", label: "Saved homes" }].map((item, i) => (
-              <li key={item.href} className="animate-in fade-in slide-in-from-bottom-4 fill-mode-both" style={{ animationDelay: `${i * 60}ms` }}>
-                <Link href={item.href} className="font-display text-5xl">
-                  {item.label}
-                </Link>
-              </li>
-            ))}
+          <ul>
+            {MENU.map((item, i) => {
+              const active = isActive(pathname, item.href);
+              const count = item.href === "/favorites" ? favorites.length : 0;
+              return (
+                <li
+                  key={item.href}
+                  className="border-b border-border animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500 ease-out-expo"
+                  style={{ animationDelay: `${60 + i * 45}ms` }}
+                >
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className="group flex items-center justify-between gap-4 py-4"
+                  >
+                    <span className={cn("font-display text-[1.9rem] leading-none", active ? "text-brand italic" : "text-contrast")}>
+                      {item.label}
+                      {count > 0 && <span className="ml-2 align-top font-sans text-xs tabular-nums not-italic text-subtle">{count}</span>}
+                    </span>
+                    <ArrowUpRight
+                      className={cn(
+                        "size-5 shrink-0 transition-[color,translate] duration-300 group-active:translate-x-0.5 group-active:-translate-y-0.5",
+                        active ? "text-brand" : "text-subtle",
+                      )}
+                    />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
+
+          <div
+            className="mt-auto space-y-6 pt-10 animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500 ease-out-expo"
+            style={{ animationDelay: `${60 + MENU.length * 45}ms` }}
+          >
+            <Link
+              href="/contact"
+              className="flex h-13 items-center justify-between rounded-full bg-brand px-6 text-canvas transition-colors active:bg-contrast"
+            >
+              Book a viewing
+              <ArrowRight className="size-4" />
+            </Link>
+
+            <div className="flex items-center justify-between gap-4">
+              <span className="meta-label">Theme</span>
+              <ThemeSwitch className="w-44" />
+            </div>
+
+            {(phone || email) && (
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-border pt-5 text-sm">
+                {phone && (
+                  <a href={`tel:${phone.replace(/\s/g, "")}`} className="tabular-nums text-subtle transition-colors hover:text-contrast">
+                    {phone}
+                  </a>
+                )}
+                {email && (
+                  <a href={`mailto:${email}`} className="text-subtle transition-colors hover:text-contrast">
+                    {email}
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
         </nav>
       )}
     </header>
