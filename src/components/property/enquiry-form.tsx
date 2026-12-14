@@ -23,12 +23,12 @@ function Field({
   React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = `enquiry-${name}`;
   const cls = cn(
-    "w-full border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-stone/50 focus:border-gold",
+    "w-full border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-subtle/50 focus:border-brand",
     error ? "border-destructive" : "border-input",
   );
   return (
     <div>
-      <label htmlFor={id} className="eyebrow text-[0.6rem]!">
+      <label htmlFor={id} className="field-label">
         {label}
       </label>
       {textarea ? (
@@ -66,7 +66,7 @@ export function EnquiryForm({
             layoutId={`enquiry-cta-${propertyId ?? "general"}`}
             transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
             style={{ borderRadius: 999 }}
-            className="grid size-14 place-items-center bg-gold text-ink"
+            className="grid size-14 place-items-center bg-brand text-canvas"
           >
             <motion.span initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={{ delay: 0.5, type: "spring", stiffness: 260, damping: 16 }}>
               <Check className="size-6" />
@@ -76,7 +76,7 @@ export function EnquiryForm({
         <p className="font-display text-4xl animate-in fade-in slide-in-from-bottom-2 fill-mode-both delay-500 duration-700">
           Thank you, {state.name}.
         </p>
-        <p className="text-stone animate-in fade-in fill-mode-both delay-700 duration-1000">
+        <p className="text-subtle animate-in fade-in fill-mode-both delay-700 duration-1000">
           Your enquiry is with our team. An advisor will call you shortly — usually within the hour.
         </p>
       </div>
@@ -118,7 +118,7 @@ export function EnquiryForm({
         style={{ borderRadius: 999 }}
         type="submit"
         disabled={pending}
-        className="group flex w-full items-center justify-between bg-gold px-7 py-4 text-ink transition-colors hover:bg-bone disabled:opacity-70"
+        className="group flex w-full items-center justify-between bg-brand px-7 py-4 text-canvas transition-colors hover:bg-contrast disabled:opacity-70"
       >
         <span className="font-medium">{pending ? "Sending…" : "Send enquiry"}</span>
         {pending ? (
@@ -127,7 +127,7 @@ export function EnquiryForm({
           <ArrowRight className="size-5 transition-transform duration-300 group-hover:translate-x-1" />
         )}
       </motion.button>
-      <p className="text-xs text-stone">No account needed. We only use your details to respond to this enquiry.</p>
+      <p className="text-xs text-subtle">No account needed. We only use your details to respond to this enquiry.</p>
     </form>
   );
 }

@@ -6,25 +6,24 @@
 
 /*
  * Aurelia design system
- * Dark-first luxury palette: deep ink, warm bone, champagne gold.
- * Display: Instrument Serif · Body: Geist · Numbers/labels: Geist Mono
+ * Two themes (Noir, Limestone): see the palette roles below.
+ * Display: Newsreader · Text, labels and figures: Jost (tabular numerals)
  */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-instrument-serif);
-  --font-heading: var(--font-instrument-serif);
+  --font-sans: var(--font-jost);
+  --font-display: var(--font-newsreader);
+  --font-heading: var(--font-newsreader);
 
   /* Brand tokens */
-  --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-bone: var(--bone);
-  --color-stone: var(--stone);
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-contrast: var(--contrast);
+  --color-subtle: var(--subtle);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
 
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -59,45 +58,88 @@
   --ease-in-out-quint: cubic-bezier(0.83, 0, 0.17, 1);
 
   /* Fluid display sizes */
-  --text-display-xl: clamp(3.5rem, 11vw, 11rem);
-  --text-display-lg: clamp(2.75rem, 7vw, 6.5rem);
-  --text-display-md: clamp(2rem, 4.5vw, 4rem);
+  /* Newsreader is wider than the old condensed serif, so these run ~15% smaller */
+  --text-display-xl: clamp(3rem, 9vw, 9rem);
+  --text-display-lg: clamp(2.4rem, 6vw, 5.5rem);
+  --text-display-md: clamp(1.85rem, 3.8vw, 3.4rem);
 }
 
 :root {
-  --ink: oklch(0.155 0.004 75);
-  --ink-soft: oklch(0.205 0.006 75);
-  --bone: oklch(0.95 0.012 85);
-  --stone: oklch(0.68 0.012 80);
-  --gold: oklch(0.78 0.09 80);
-  --gold-soft: oklch(0.78 0.09 80 / 0.15);
+  --radius: 0.75rem;
+}
 
-  --background: var(--ink);
-  --foreground: var(--bone);
-  --card: var(--ink-soft);
-  --card-foreground: var(--bone);
-  --popover: var(--ink-soft);
-  --popover-foreground: var(--bone);
-  --primary: var(--gold);
-  --primary-foreground: var(--ink);
-  --secondary: oklch(0.26 0.006 75);
-  --secondary-foreground: var(--bone);
-  --muted: oklch(0.24 0.006 75);
-  --muted-foreground: var(--stone);
-  --accent: oklch(0.26 0.006 75);
-  --accent-foreground: var(--bone);
-  --destructive: oklch(0.66 0.19 25);
-  --border: oklch(0.95 0.012 85 / 10%);
-  --input: oklch(0.95 0.012 85 / 14%);
-  --ring: var(--gold);
-  --chart-1: var(--gold);
+/*
+ * Themes. The active one is picked by data-theme on <html>, set from
+ * src/lib/theme.ts. Each theme only fills in the five palette roles:
+ *   canvas   page background        surface  panels and cards
+ *   contrast main text              subtle   secondary text
+ *   brand    accent (links, CTAs, italic highlights)
+ */
+
+/* Noir: the original dark theme (deep ink, warm bone, champagne gold) */
+:root,
+[data-theme="noir"],
+.on-dark {
+  --canvas: oklch(0.155 0.004 75);
+  --surface: oklch(0.205 0.006 75);
+  --contrast: oklch(0.95 0.012 85);
+  --subtle: oklch(0.68 0.012 80);
+  --brand: oklch(0.78 0.09 80);
+  --brand-soft: oklch(0.78 0.09 80 / 0.15);
+  --tint: oklch(0.25 0.006 75); /* hover/secondary fills */
+  --line: oklch(0.95 0.012 85 / 10%);
+  --field: oklch(0.95 0.012 85 / 14%);
+  color-scheme: dark;
+}
+
+/* Limestone: warm light paper, espresso text, bronze accent */
+[data-theme="limestone"] {
+  --canvas: oklch(0.963 0.01 82);
+  --surface: oklch(0.935 0.014 80);
+  --contrast: oklch(0.23 0.012 60);
+  --subtle: oklch(0.5 0.02 65);
+  --brand: oklch(0.53 0.085 62);
+  --brand-soft: oklch(0.53 0.085 62 / 0.12);
+  --tint: oklch(0.905 0.016 78);
+  --line: oklch(0.23 0.012 60 / 12%);
+  --field: oklch(0.23 0.012 60 / 20%);
+  color-scheme: light;
+}
+
+/* Photo areas (hero, image overlays, lightbox) and the footer stay dark in
+   every theme: .on-dark re-applies Noir's roles to everything inside. */
+.on-dark {
+  color: var(--foreground);
+}
+
+/* Roles → component tokens. Re-declared on .on-dark so they resolve against
+   the scoped roles rather than inheriting the page theme's values. */
+:root,
+[data-theme],
+.on-dark {
+  --background: var(--canvas);
+  --foreground: var(--contrast);
+  --card: var(--surface);
+  --card-foreground: var(--contrast);
+  --popover: var(--surface);
+  --popover-foreground: var(--contrast);
+  --primary: var(--brand);
+  --primary-foreground: var(--canvas);
+  --secondary: var(--tint);
+  --secondary-foreground: var(--contrast);
+  --muted: var(--tint);
+  --muted-foreground: var(--subtle);
+  --accent: var(--tint);
+  --accent-foreground: var(--contrast);
+  --destructive: oklch(0.6 0.19 25);
+  --border: var(--line);
+  --input: var(--field);
+  --ring: var(--brand);
+  --chart-1: var(--brand);
   --chart-2: oklch(0.7 0.06 200);
   --chart-3: oklch(0.65 0.08 150);
   --chart-4: oklch(0.6 0.1 30);
-  --chart-5: var(--stone);
-  --radius: 0.75rem;
-
-  color-scheme: dark;
+  --chart-5: var(--subtle);
 }
 
 @layer base {
@@ -116,20 +158,33 @@
     color: transparent; /* hide alt text glyphs if an image fails to load */
   }
   ::selection {
-    background: var(--gold);
-    color: var(--ink);
+    background: var(--brand);
+    color: var(--canvas);
   }
   h1,
   h2,
   h3 {
-    @apply font-display font-normal tracking-tight;
+    @apply font-display font-normal;
+    letter-spacing: -0.02em;
   }
 }
 
 @layer utilities {
-  /* Small uppercase mono label used across the site (e.g. "— 01 / Featured") */
+  .font-display {
+    letter-spacing: -0.015em;
+  }
+  /* Section label above a heading (e.g. "Featured"): small spaced capitals.
+     Decorative only: anything a visitor must read uses the two styles below. */
   .eyebrow {
-    @apply font-mono text-[0.7rem] tracking-[0.25em] text-stone uppercase;
+    @apply text-[0.72rem] font-medium tracking-[0.2em] text-subtle uppercase;
+  }
+  /* Form control label ("Full name", "Bedrooms"): readable sentence case */
+  .field-label {
+    @apply block text-sm font-medium text-contrast/80;
+  }
+  /* Label for a piece of data ("Phone", "Living area", "8 homes found") */
+  .meta-label {
+    @apply text-sm text-subtle;
   }
   /* Subtle film grain overlay for a premium, photographic feel */
   .grain::after {
@@ -161,17 +216,6 @@
   display: none;
 }
 
-/* Custom cursor replaces the native one on fine pointers */
-.has-custom-cursor,
-.has-custom-cursor * {
-  cursor: none !important;
-}
-
-/* WebGL liquid hover takes over from the CSS cross-fade when available */
-[data-liquid="ready"] .liquid-fallback {
-  opacity: 0 !important;
-}
-
 /* Lenis */
 html.lenis,
 html.lenis body {
@@ -191,14 +235,14 @@ html.lenis body {
   position: absolute;
   inset: 5px;
   border-radius: 999px;
-  background: var(--gold);
+  background: var(--brand);
   box-shadow: 0 0 18px 4px oklch(0.78 0.09 80 / 0.8);
 }
 .map-pin__pulse {
   position: absolute;
   inset: -14px;
   border-radius: 999px;
-  border: 1px solid var(--gold);
+  border: 1px solid var(--brand);
   animation: map-pulse 2.4s var(--ease-out-expo) infinite;
 }
 @keyframes map-pulse {
@@ -212,15 +256,15 @@ html.lenis body {
   }
 }
 .map-card .maplibregl-popup-content {
-  background: var(--ink-soft);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 1rem;
   padding: 0.75rem;
   box-shadow: 0 20px 60px -20px rgb(0 0 0 / 0.8);
 }
 .map-card .maplibregl-popup-tip {
-  border-top-color: var(--ink-soft) !important;
-  border-bottom-color: var(--ink-soft) !important;
+  border-top-color: var(--surface) !important;
+  border-bottom-color: var(--surface) !important;
 }
 
 @keyframes tour-pan {
@@ -229,6 +273,191 @@ html.lenis body {
   }
   to {
     background-position: -200% 0;
+  }
+}
+
+/* ── Homepage hero: lifting villa ──────────────────────────────────────────── */
+/* Layout is pure CSS so the first paint is already framed correctly. The stage
+   is the 2688×1512 render; every layer is positioned in % of it.
+   --w: cover the screen, but never wider than 134cqw, so on tall screens the
+        whole house (x 440–2330 of 2688, plus zoom headroom) stays in view and
+        the sky/ground extensions fill the rest.
+   --x: centre on the house, without exposing the image's side edges.
+   --y: centre vertically when letterboxed; when cropping, take 30% from the
+        top and 70% from the bottom (pavement) to keep sky for the heading.   */
+/* Which homepage hero shows. Keep in sync with HERO_WIDE in
+   src/components/hero/villa-geometry.ts: the villa lift on wide landscape
+   screens, a full-screen photograph on phones and portrait tablets. */
+.hero-wide {
+  display: none;
+}
+@media (min-width: 48rem) and (min-aspect-ratio: 1/1) {
+  .hero-wide {
+    display: block;
+  }
+  .hero-narrow {
+    display: none;
+  }
+}
+
+/* Photo hero (narrow screens) */
+.photo-hero {
+  height: 100svh;
+  min-height: 34rem;
+}
+.photo-hero-img {
+  object-position: 50% 38%;
+  animation: photo-settle 2.6s var(--ease-out-expo) both;
+}
+.no-preloader .photo-hero-img {
+  animation-duration: 1.8s;
+}
+@keyframes photo-settle {
+  from {
+    transform: scale(1.07);
+  }
+}
+.photo-hero .villa-title {
+  font-size: clamp(2.15rem, 9.5vw, 3.6rem);
+  text-wrap: balance;
+}
+
+.villa-hero {
+  height: 100svh;
+}
+.js .villa-hero {
+  height: 400svh; /* 1 screen visible + 3 screens of scroll while pinned */
+}
+.villa-frame {
+  height: 100svh;
+  container-type: size;
+  background: var(--canvas);
+  --w: min(max(100cqw, 177.7778cqh), 134.2cqw);
+  --h: calc(var(--w) * 0.5625);
+  --gap: calc(100cqh - var(--h));
+  --x: clamp(calc(100cqw - var(--w)), calc(50cqw - var(--w) * 0.5153), 0px);
+  --y: calc(max(var(--gap), 0px) * 0.5 + min(var(--gap), 0px) * 0.3);
+  /* Top of the upper floor (closed: y 434.5 · lifted: y 307.5), as a fraction of width */
+  --box-top: 0.16164;
+  --sky-bottom: calc(var(--y) + var(--w) * var(--box-top) - 1rem);
+}
+.villa-stage {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  transition: opacity 0.9s var(--ease-out-expo);
+}
+.js .villa-stage:not([data-ready]) {
+  opacity: 0;
+}
+.villa-bg {
+  /* Feather the top/bottom edge into the colour extensions (seen on tall screens) */
+  mask-image: linear-gradient(to bottom, transparent, #000 3%, #000 94%, transparent);
+}
+.villa-upper {
+  transform: translateY(var(--closed));
+}
+.villa-ext-sky,
+.villa-ext-ground {
+  position: absolute;
+  inset-inline: 0;
+  height: 100cqh;
+}
+.villa-ext-sky {
+  bottom: 97%;
+  background:
+    linear-gradient(to top, transparent, #b2b2ae 70%),
+    linear-gradient(to right, #b2b1af, #b2b0ae, #b2b0af, #b2b1ae, #b2b3ae, #b3b3ae, #b3b4af, #b3b4af, #b3b4af, #b3b4af, #b3b4af, #b3b3af);
+}
+.villa-ext-ground {
+  top: 94%;
+  background:
+    linear-gradient(to bottom, transparent, #595049 60%),
+    linear-gradient(to right, #5c534a, #5a514a, #564e46, #534a43, #574e46, #595149, #564e45, #574f47, #5b5249, #5f554c, #62584e, #61574e);
+}
+.villa-scrim-top {
+  height: max(calc(var(--sky-bottom) + 2rem), 9rem);
+  background: linear-gradient(to bottom, oklch(0.155 0.004 75 / 0.62), oklch(0.155 0.004 75 / 0.3) 65%, transparent);
+}
+/* Heading: between the nav bar (4.5rem) and the roof of the closed house */
+.villa-sky {
+  top: 4.5rem;
+  height: max(0px, calc(var(--sky-bottom) - 4.5rem));
+  container-type: size;
+}
+.villa-title {
+  font-size: clamp(1.5rem, min(3.6cqw, 30cqh), 3.4rem);
+  text-shadow: 0 2px 24px oklch(0.155 0.004 75 / 0.45);
+}
+/* Search: centred on the driveway (x 2055, y 1250), kept on screen. On tall,
+   letterboxed screens it drops a little so it sits below the house's base. */
+.villa-search {
+  --bw: min(36rem, calc(100cqw - 3rem));
+  width: var(--bw);
+  left: clamp(1.5rem, calc(var(--x) + var(--w) * 0.7645 - var(--bw) / 2), calc(100cqw - var(--bw) - 1.5rem));
+  top: min(calc(var(--y) + var(--w) * 0.465 + max(var(--gap), 0px) * 0.07), calc(100cqh - 5.5rem));
+  transform: translateY(-50%);
+}
+.villa-label-line {
+  height: clamp(14px, 3.2cqh, 34px);
+}
+.villa-label-chip-up {
+  bottom: calc(clamp(14px, 3.2cqh, 34px) + 8px);
+}
+.villa-label-chip-down {
+  top: calc(clamp(14px, 3.2cqh, 34px) + 8px);
+}
+/* Before the timeline takes over, labels wait hidden (reduced motion shows them) */
+.villa-label [data-dot],
+.villa-label [data-chip] {
+  visibility: hidden;
+}
+.villa-label [data-line] {
+  transform: scaleY(0);
+}
+.villa-scroll-line {
+  transform-origin: left;
+  animation: villa-scroll 2.4s var(--ease-in-out-quint) infinite;
+}
+@keyframes villa-scroll {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  50% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  50.1% {
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-hero-img {
+    animation: none;
+  }
+  /* No pin, no animation: the lifted render, labelled */
+  .js .villa-hero {
+    height: 100svh;
+  }
+  .villa-frame {
+    --box-top: 0.11440;
+  }
+  .villa-upper {
+    transform: none;
+  }
+  .villa-label [data-dot],
+  .villa-label [data-chip] {
+    visibility: visible;
+  }
+  .villa-label [data-line] {
+    transform: none;
   }
 }
 

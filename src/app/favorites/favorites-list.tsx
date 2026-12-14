@@ -37,8 +37,8 @@ export function FavoritesList() {
     return (
       <div className="mt-16 rounded-2xl border border-dashed border-border py-28 text-center">
         <p className="font-display text-4xl">No saved homes yet.</p>
-        <p className="mt-3 text-stone">Tap the heart on any property to keep it here.</p>
-        <Link href="/properties" className="mt-8 inline-block rounded-full bg-gold px-7 py-3.5 text-ink transition-colors hover:bg-bone">
+        <p className="mt-3 text-subtle">Tap the heart on any property to keep it here.</p>
+        <Link href="/properties" className="mt-8 inline-block rounded-full bg-brand px-7 py-3.5 text-canvas transition-colors hover:bg-contrast">
           Browse properties
         </Link>
       </div>
@@ -47,7 +47,7 @@ export function FavoritesList() {
 
   return (
     <>
-      <p className="eyebrow mt-16 border-b border-border pb-4">
+      <p className="meta-label mt-16 border-b border-border pb-4">
         {visible.length} saved {visible.length === 1 ? "home" : "homes"}
       </p>
       <PropertyGrid properties={visible} className="mt-10" />

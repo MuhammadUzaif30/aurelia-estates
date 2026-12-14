@@ -22,8 +22,8 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "rounded-full px-3 py-1 font-mono text-[0.65rem] tracking-[0.18em] uppercase backdrop-blur",
-        closed ? "bg-gold text-ink" : status === "UNDER_OFFER" ? "bg-bone/90 text-ink" : "bg-ink/60 text-bone",
+        "rounded-full px-3 py-1 tabular-nums text-[0.65rem] tracking-[0.18em] uppercase backdrop-blur",
+        closed ? "bg-brand text-canvas" : status === "UNDER_OFFER" ? "bg-contrast/90 text-canvas" : "bg-canvas/60 text-contrast",
         className,
       )}
     >

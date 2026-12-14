@@ -21,11 +21,11 @@ export default async function ContactPage() {
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
       <div className="grid gap-20 lg:grid-cols-2">
         <div>
-          <p className="eyebrow">— Contact</p>
+          <p className="eyebrow">Contact</p>
           <h1 className="mt-4 text-display-lg leading-[0.95]">
-            Tell us what you&apos;re <em className="text-gold">looking</em> for.
+            Tell us what you&apos;re <em className="text-brand">looking</em> for.
           </h1>
-          <p className="mt-8 max-w-md text-lg text-stone">
+          <p className="mt-8 max-w-md text-lg text-subtle">
             Leave your details and an advisor will call you back — usually within the hour, always within a day.
           </p>
 
@@ -33,8 +33,8 @@ export default async function ContactPage() {
             {channels.map(({ icon: Icon, label, value, href, external }) => {
               const content = (
                 <>
-                  <Icon className="size-5 text-gold" />
-                  <span className="eyebrow w-24">{label}</span>
+                  <Icon className="size-5 text-brand" />
+                  <span className="meta-label w-24">{label}</span>
                   <span>{value}</span>
                 </>
               );
@@ -44,7 +44,7 @@ export default async function ContactPage() {
                     <a
                       href={href}
                       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                      className="flex items-center gap-5 py-5 transition-colors hover:text-gold"
+                      className="flex items-center gap-5 py-5 transition-colors hover:text-brand"
                     >
                       {content}
                     </a>
@@ -57,7 +57,7 @@ export default async function ContactPage() {
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-border bg-ink-soft p-8 md:p-12">
+        <div className="rounded-2xl border border-border bg-surface p-8 md:p-12">
           <p className="font-display text-3xl">Send us a message</p>
           <EnquiryForm className="mt-8" />
         </div>
