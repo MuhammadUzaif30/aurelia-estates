@@ -17,7 +17,7 @@ _Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
-| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a merged (PR #6); 5b built (PR pending); 5c–5d to do |
+| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a merged (PR #6); 5b merged (PR #7); 5c built (PR pending); 5d to do |
 | 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
@@ -95,8 +95,8 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **CI:** `.github/workflows/ci.yml` runs on PRs and on main: Postgres service, migrate + seed, lint, `next typegen` + tsc, unit tests, build. e2e joins CI in phase 6.
 - `src/lib/media.ts` `deleteMedia()` is the hook for removing S3 objects; it is wired to S3 in 5b.
 
-### 5b: S3 photo and 360° uploads (built on `feature/admin-uploads`)
-- **LocalStack** (`localstack/localstack:2026.11.3`, S3 + SES):
+### 5b: S3 photo and 360° uploads (merged, PR #7)
+- **LocalStack** (`localstack/localstack:2026.11.3`, S3 + SES; SES v2 is its own LocalStack service, `sesv2`, added in 5c):
   - Started with `npm run aws:up`.
   - Needs `LOCALSTACK_AUTH_TOKEN` in `.env` (a free account token, read by compose); the current image exits without it.
   - `docker/localstack/init-aws.sh` creates `aurelia-media` with:
@@ -128,11 +128,21 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
     - a 2:1 tour is accepted and loads in the viewer.
 - **CI:** the upload e2e tests stay local. LocalStack would need the auth token as a repo secret and a 1.6 GB image pull on every run; revisit in phase 6 or 9.
 
-### 5c: `feature/admin-enquiries`
-- Add `Enquiry.emailStatus` (PENDING/SENT/FAILED) and `emailError`.
-- `/admin/enquiries`: an inbox with status, notes, and a retry for failed emails.
-- `src/lib/mail.ts` sends through SESv2 to the admin plus an auto-reply to the buyer, via `after()`. Buyer input is HTML-escaped and CR/LF is stripped from headers.
-- Locally, check sent emails at `localhost:4566/_aws/ses`.
+### 5c: enquiry inbox and SES (built on `feature/admin-enquiries`)
+- **Migration `enquiry_email_status`:** `Enquiry.emailStatus` (PENDING/SENT/FAILED, for the team alert), `emailError` (short SES error, never content) and `autoReplySentAt`. Buyer emails are stored lower-cased (existing rows too) so the per-address limit compares like with like.
+- **`/admin/enquiries`:**
+    - status filters with counts (NEW first, then newest), search by name, email or phone, 20 per page;
+    - each row shows name, contact, listing, date, status and an **"Email failed"** badge; the page intro counts leads that got no alert;
+    - the detail panel has mailto (with subject), tel and WhatsApp (`wa.me`, local numbers get +92) links, the message as plain text, status and notes (`updateEnquiry`: `requireAdmin` first, zod, then `refresh()`), and **Retry email** for failed alerts;
+    - **Mark as sold / rented** (and back to available) on the linked listing: `setPropertyStatus` with `updateTag("properties" | "agents" | "property:{slug}")`.
+- **Email (`src/lib/mail.ts`, templates in `src/lib/mail-templates.ts`):**
+    - `sendEnquiryEmails` runs in `after()`, so it never slows or fails the form, and only after the honeypot, validation and per-IP rate limit pass.
+    - **Team alert** to `ENQUIRY_NOTIFY_EMAIL`, falling back to the `email` setting; Reply-To is the buyer. Text and HTML parts; every buyer value is HTML-escaped and header values lose control characters. A sent alert is never re-sent; a failed one can be retried.
+    - **Auto-reply** to the buyer: at most one per address per hour (claimed under a Postgres advisory lock so parallel submissions can't both send; released if SES fails). It repeats nothing the buyer typed except a first name that passes a strict check, so the form can't be used to send arbitrary text to third parties.
+    - Logs carry enquiry ids and SES error codes only, never the message, name or address.
+- **Tests:** unit tests for escaping, header safety, the fallback address, status transitions and contact links; e2e (local, LocalStack) for the alert and auto-reply at `localhost:4566/_aws/ses` with a script-injection string escaped, the one-auto-reply limit, the honeypot sending nothing, the inbox (search, status, notes, contact links, Sold ribbon on the public page) and a failed alert being flagged and retried.
+- **Known gap:** after `updateTag`, `next start` serves the prerendered listing page once more while it regenerates; the next load shows the change. The e2e reloads until the ribbon appears. Revisit with the production cache handler in phase 8.
+- **On AWS (phase 8):** verify the sending domain (DKIM, SPF, DMARC) and request SES production access, since the sandbox only delivers to verified addresses, so buyers wouldn't get auto-replies. The app role needs `ses:SendEmail` on that identity.
 
 ### 5d: `feature/admin-agents-settings`
 - Agents CRUD, with the photo uploaded through the same flow.
@@ -148,6 +158,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
   - **Lifecycle:** expire objects tagged `upload=pending` after 1 day (unfinished uploads; finalize removes the tag). Also run `media:reconcile --apply` as a daily scheduled ECS task for any other orphans.
   - **CORS:** limited to the site origin, for presigned POSTs.
   - **App role permissions:** `s3:PutObject` and `s3:PutObjectTagging` (needed to sign the POST policy), `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectTagging`, and `s3:ListBucket` for reconcile, all scoped to the media bucket.
+  - **SES:** verified domain with DKIM/SPF/DMARC, production access (out of the sandbox), `ses:SendEmail` for the app role.
   - **App config:** `TRUST_PROXY_HOPS=1` behind the ALB; `SESSION_SECRET` and `IP_HASH_SALT` come from Secrets Manager.
 - **9. GitHub Actions:**
   - CI: lint, types, tests, checkov, tflint, Trivy;

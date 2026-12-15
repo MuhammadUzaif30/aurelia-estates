@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { submitEnquiry, type EnquiryState } from "@/app/actions/enquiry";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 const initial: EnquiryState = { status: "idle" };
@@ -70,6 +71,8 @@ export function EnquiryForm({
   className?: string;
 }) {
   const [state, action, pending] = useActionState(submitEnquiry, initial);
+  // Marks the form once React has hydrated (tests wait for it before submitting)
+  const hydrated = useHydrated();
   const errors = state.status === "error" ? state.fieldErrors : undefined;
 
   if (state.status === "success") {
@@ -99,7 +102,7 @@ export function EnquiryForm({
   }
 
   return (
-    <form action={action} className={cn("space-y-6", className)} noValidate>
+    <form action={action} className={cn("space-y-6", className)} noValidate data-hydrated={hydrated || undefined}>
       {propertyId && <input type="hidden" name="propertyId" value={propertyId} />}
       {/* Honeypot */}
       <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">

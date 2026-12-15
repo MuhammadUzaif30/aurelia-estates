@@ -31,6 +31,13 @@ enum PropertyStatus {
   RENTED
 }
 
+// Delivery of the admin alert for an enquiry (the buyer's auto-reply is tracked by autoReplySentAt)
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 enum EnquiryStatus {
   NEW
   CONTACTED
@@ -114,10 +121,15 @@ model Enquiry {
   status     EnquiryStatus @default(NEW)
   notes      String?
   ipHash     String? // for rate limiting, never the raw IP
+  emailStatus     EmailStatus @default(PENDING)
+  emailError      String? // short SES error code/message, never message content
+  autoReplySentAt DateTime? // at most one auto-reply per address per hour
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
   @@index([status, createdAt])
+  @@index([email, autoReplySentAt])
+  @@index([emailStatus])
 }
 
 model Agent {
