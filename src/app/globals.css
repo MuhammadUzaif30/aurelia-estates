@@ -377,6 +377,25 @@ html.lenis body {
     linear-gradient(to bottom, transparent, #595049 60%),
     linear-gradient(to right, #5c534a, #5a514a, #564e46, #534a43, #574e46, #595149, #564e45, #574f47, #5b5249, #5f554c, #62584e, #61574e);
 }
+/* Night set (Noir theme): same layers, swapped by theme. The cross-fade comes
+   from the theme toggle's view transition. */
+.villa-night,
+[data-theme="noir"] .villa-day {
+  visibility: hidden;
+}
+[data-theme="noir"] .villa-night {
+  visibility: visible;
+}
+[data-theme="noir"] .villa-ext-sky {
+  background:
+    linear-gradient(to top, transparent, #091932 70%),
+    linear-gradient(to right, #091932, #091932, #091932, #081831, #091932, #091932, #091932, #081831, #081831, #091932, #091932, #091932);
+}
+[data-theme="noir"] .villa-ext-ground {
+  background:
+    linear-gradient(to bottom, transparent, #2f2f32 60%),
+    linear-gradient(to right, #303134, #2e2f32, #2c2c2f, #2b2b2d, #2c2c2e, #2e2e30, #2e2d32, #2f2e33, #323136, #343337, #353638, #363838);
+}
 .villa-scrim-top {
   height: max(calc(var(--sky-bottom) + 2rem), 9rem);
   background: linear-gradient(to bottom, oklch(0.155 0.004 75 / 0.62), oklch(0.155 0.004 75 / 0.3) 65%, transparent);

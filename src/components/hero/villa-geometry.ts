@@ -47,6 +47,19 @@ export const SRC = {
   ground: { srcSet: "/hero/villa-ground-990.webp 990w, /hero/villa-ground-1980.webp 1980w", fallback: "/hero/villa-ground-1980.webp" },
 } as const;
 
+/** Night renders for the Noir theme: same geometry, built with the "night" variant. */
+export const SRC_NIGHT = {
+  bg: { srcSet: "/hero/villa-bg-night-1344.webp 1344w, /hero/villa-bg-night-2688.webp 2688w", fallback: "/hero/villa-bg-night-2688.webp" },
+  upper: {
+    srcSet: "/hero/villa-upper-night-840.webp 840w, /hero/villa-upper-night-1679.webp 1679w",
+    fallback: "/hero/villa-upper-night-1679.webp",
+  },
+  ground: {
+    srcSet: "/hero/villa-ground-night-990.webp 990w, /hero/villa-ground-night-1980.webp 1980w",
+    fallback: "/hero/villa-ground-night-1980.webp",
+  },
+} as const;
+
 // Rendered width of each layer (see .villa-frame in globals.css): phones show
 // the house at 134vw, other screens cover by height (178vh) or width (100vw).
 export const SIZES = {

@@ -1,6 +1,9 @@
 // Builds the homepage hero layers from the two source renders.
 //
-//   node scripts/build-hero-assets.mjs <villa-background.jpg> <villa-lifted.jpg>
+//   node scripts/build-hero-assets.mjs <villa-background.jpg> <villa-lifted.jpg> [variant]
+//
+// With a variant (e.g. "night"), outputs are named villa-bg-night-2688.webp etc.
+// The day set has no variant; the night set (Noir theme) uses "night".
 //
 // Both sources must be the same size and pixel-aligned (2688×1512). Outputs go
 // to public/hero/ as WebP in two widths (full and half). All geometry below is
@@ -11,9 +14,9 @@ import sharp from "sharp";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 
-const [bgPath, liftedPath] = process.argv.slice(2);
+const [bgPath, liftedPath, variant] = process.argv.slice(2);
 if (!bgPath || !liftedPath) {
-  console.error("usage: node scripts/build-hero-assets.mjs <villa-background> <villa-lifted>");
+  console.error("usage: node scripts/build-hero-assets.mjs <villa-background> <villa-lifted> [variant]");
   process.exit(1);
 }
 
@@ -62,7 +65,7 @@ async function mask(svgBody, { width, height }) {
 }
 
 async function writeWebp(input, name, width, { alpha = false, quality = 80 } = {}) {
-  const file = path.join(OUT, `${name}-${width}.webp`);
+  const file = path.join(OUT, `${name}${variant ? `-${variant}` : ""}-${width}.webp`);
   await sharp(input.buffer, input.raw ? { raw: input.raw } : undefined)
     .resize({ width, kernel: "lanczos3" })
     .webp({ quality, alphaQuality: 100, effort: 6, smartSubsample: true, ...(alpha ? { exact: false } : {}) })
