@@ -150,20 +150,16 @@ test("the admin finds the enquiry, updates its status and notes, and marks the l
   await expect(reloaded.getByTestId("deal-status")).toContainText("Listing status: Sold");
 
   const site = await page.context().newPage();
-  // updateTag expires the data at once, but `next start` still serves the prerendered
-  // page to the first visitor while it regenerates (seen consistently: the 2nd load is
-  // fresh). Reload until the ribbon shows rather than pretend the first load is fresh.
-  await expect(async () => {
-    await site.goto(`/properties/${listing.slug}`);
-    await expect(site.locator("main").getByText("Sold", { exact: true }).first()).toBeVisible({ timeout: 5000 });
-  }).toPass({ timeout: 30_000 });
+  // The very first load must show it: availability is read fresh on every request (issue #9)
+  await site.goto(`/properties/${listing.slug}`);
+  await expect(site.locator("main").getByText("Sold", { exact: true }).first()).toBeVisible();
+  await expect(site.getByText("This home has found its owner.")).toBeVisible();
 
   await reloaded.getByTestId("deal-status").getByRole("button", { name: "Mark as available again" }).click();
   await expect(reloaded.getByTestId("deal-status")).toContainText("Listing status: Available");
-  await expect(async () => {
-    await site.reload();
-    await expect(site.locator("main").getByText("For sale", { exact: true }).first()).toBeVisible({ timeout: 5000 });
-  }).toPass({ timeout: 30_000 });
+  await site.reload();
+  await expect(site.locator("main").getByText("For sale", { exact: true }).first()).toBeVisible();
+  await expect(site.getByText("Arrange a private viewing")).toBeVisible();
   await site.close();
 });
 
