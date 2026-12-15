@@ -1,14 +1,22 @@
 import "dotenv/config";
 import { randomInt } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { Pool } from "pg";
+import { saltedHash } from "../../src/lib/ip";
+import { normaliseEmail } from "../../src/lib/login-throttle";
+import { makeImage } from "../support/images";
 
 export const ADMIN = {
   email: process.env.SEED_ADMIN_EMAIL ?? "admin@aurelia.local",
   password: process.env.SEED_ADMIN_PASSWORD ?? "change-me-locally",
 };
 
-export const db = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+// Shared by every spec in the worker; idle connections let the process exit, so specs never end() it
+export const db = new Pool({ connectionString: process.env.DATABASE_URL, max: 2, allowExitOnIdle: true });
 
 /** Gives the page its own client IP (the server trusts one proxy hop in e2e), isolating rate limits per test. */
 export async function withFreshIp(page: Page) {
@@ -19,12 +27,24 @@ export async function withFreshIp(page: Page) {
 
 export async function signIn(page: Page, email = ADMIN.email, password = ADMIN.password) {
   await page.goto("/admin/login");
+  // Wait for hydration so the form submits as a server action, not a slower full-page POST
+  await page.locator("form[data-hydrated]").waitFor();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+/**
+ * Clears the real admin's failed attempts. The wrong-password test fails against this
+ * account on every run, so repeated runs would otherwise trip the per-account lockout.
+ */
+export async function clearAdminFailures() {
+  const emailHash = saltedHash(normaliseEmail(ADMIN.email), process.env.IP_HASH_SALT || "local-dev-salt");
+  await db.query(`DELETE FROM "LoginAttempt" WHERE "emailHash" = $1 AND success = false`, [emailHash]);
+}
+
 export async function signInAsAdmin(page: Page) {
+  await clearAdminFailures();
   await withFreshIp(page);
   await signIn(page);
   await expect(page).toHaveURL(/\/admin$/);
@@ -43,4 +63,61 @@ export async function expectNotFound(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("doesn't exist");
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/);
+}
+
+const fixtureDir = mkdtempSync(path.join(tmpdir(), "aurelia-e2e-"));
+
+/** Writes a generated image (or arbitrary bytes) to a temp file for setInputFiles. */
+export async function fixtureFile(name: string, content: { width: number; height: number; format?: "jpeg" | "png" | "webp" } | Buffer) {
+  const file = path.join(fixtureDir, name);
+  writeFileSync(file, Buffer.isBuffer(content) ? content : await makeImage(content.width, content.height, content.format));
+  return file;
+}
+
+const s3 = new S3Client({
+  region: process.env.AWS_REGION ?? "me-central-1",
+  ...(process.env.AWS_ENDPOINT_URL ? { endpoint: process.env.AWS_ENDPOINT_URL, forcePathStyle: true } : {}),
+});
+
+/** Keys stored under a prefix in the media bucket. */
+export async function listKeys(prefix: string): Promise<string[]> {
+  const res = await s3.send(new ListObjectsV2Command({ Bucket: process.env.S3_BUCKET ?? "aurelia-media", Prefix: prefix }));
+  return (res.Contents ?? []).map((o) => o.Key!).filter(Boolean);
+}
+
+/** Creates a minimal draft listing through the form and returns its id and slug. */
+export async function createDraft(page: Page, title: string) {
+  await page.goto("/admin/listings/new");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Description").fill("A test listing created by the end-to-end suite.");
+  await page.getByLabel("Type").selectOption("VILLA");
+  await page.getByLabel("Price (PKR)").fill("8,50,00,000");
+  await page.getByLabel("Plot size: kanal").fill("1");
+  await page.getByLabel("Plot size: marla").fill("10");
+  await page.getByLabel("Covered area (sq ft)").fill("6500");
+  await page.getByLabel("Street address").fill("House 1, Street 1");
+  await page.getByLabel("Sector or society").fill("F-6");
+  await page.getByLabel("Latitude").fill("33.7290");
+  await page.getByLabel("Longitude").fill("73.0753");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/listings\/[a-z0-9]+\?created=1$/);
+  const id = page.url().match(/listings\/([a-z0-9]+)/)![1];
+  const slug = (await page.getByLabel("Web address").inputValue()).trim();
+  return { id, slug };
+}
+
+/** Uploads photos through the PhotoManager and waits until they are all listed. */
+export async function uploadPhotos(page: Page, files: string[]) {
+  const before = await page.getByTestId("photo-tile").count();
+  const input = page.getByLabel("Add photos");
+  await expect(input).toBeEnabled(); // enabled once hydrated
+  await input.setInputFiles(files);
+  await expect(page.getByTestId("photo-tile")).toHaveCount(before + files.length, { timeout: 30_000 });
+}
+
+/** Sets the 360° input once the page has hydrated. */
+export async function chooseTour(page: Page, file: string) {
+  const input = page.getByLabel("Upload 360° photo");
+  await expect(input).toBeEnabled();
+  await input.setInputFiles(file);
 }

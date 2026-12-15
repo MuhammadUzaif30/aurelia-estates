@@ -1,0 +1,150 @@
+import { expect, test, type Page } from "@playwright/test";
+import { chooseTour, createDraft, db, fixtureFile, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
+
+// Needs LocalStack (npm run aws:up) as well as the seeded database.
+
+let listing: { id: string; slug: string; title: string };
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async ({ browser }) => {
+  const page = await browser.newPage();
+  await signInAsAdmin(page);
+  const title = `E2E Media ${uid()}`;
+  listing = { ...(await createDraft(page, title)), title };
+  await page.close();
+});
+
+test.afterAll(async ({ browser }) => {
+  // Delete through the UI so the stored objects go too
+  const page = await browser.newPage();
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete listing" }).click();
+  await expect(page).toHaveURL(/deleted=1/);
+  await page.close();
+  await db.query(`DELETE FROM "Property" WHERE id = $1`, [listing.id]);
+});
+
+const tiles = (page: Page) => page.getByTestId("photo-tile");
+const altOf = (page: Page, i: number) => tiles(page).nth(i).getByRole("textbox");
+
+/** Reorders and alt-text edits save in the background; wait for them before reloading. */
+async function settled(page: Page) {
+  await expect(page.getByRole("list", { name: "Photos, in display order" })).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator('[data-testid="photo-tile"][aria-busy="true"]')).toHaveCount(0);
+}
+
+async function coverAltOnPublicCard(page: Page) {
+  await page.goto(`/properties?q=${encodeURIComponent(listing.title)}`);
+  const card = page.getByRole("link", { name: new RegExp(listing.title) }).filter({ visible: true }).first();
+  return card.locator("img").first().getAttribute("alt");
+}
+
+test("upload three photos, reorder them, and the cover follows", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+
+  const files = await Promise.all([
+    fixtureFile(`a-${uid()}.jpg`, { width: 1600, height: 1000 }),
+    fixtureFile(`b-${uid()}.png`, { width: 1200, height: 900, format: "png" }),
+    fixtureFile(`c-${uid()}.webp`, { width: 1400, height: 1000, format: "webp" }),
+  ]);
+  await uploadPhotos(page, files);
+  expect(await listKeys(`listings/${listing.id}/`)).toHaveLength(3);
+  await expect(tiles(page).first().getByText("Cover")).toBeVisible();
+
+  // Name them so the order is visible
+  for (const [i, name] of ["Living room", "Kitchen", "Garden"].entries()) {
+    await altOf(page, i).fill(name);
+    await altOf(page, i).blur();
+  }
+  await settled(page);
+  await page.getByRole("button", { name: "Save and publish" }).click();
+  await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+  expect(await coverAltOnPublicCard(page)).toBe("Living room");
+
+  // Buttons: move "Garden" to the front
+  await page.goto(`/admin/listings/${listing.id}`);
+  await page.getByRole("button", { name: "Move photo 3 earlier" }).click();
+  await expect(altOf(page, 1)).toHaveValue("Garden");
+  await page.getByRole("button", { name: "Move photo 2 earlier" }).click();
+  await expect(altOf(page, 0)).toHaveValue("Garden");
+  await expect(tiles(page).first().getByText("Cover")).toBeVisible();
+  await settled(page);
+
+  // Drag: move "Kitchen" (last) onto the first tile
+  await page.reload();
+  await expect(altOf(page, 2)).toHaveValue("Kitchen");
+  const handle = page.getByRole("button", { name: "Drag photo 3 to reorder" });
+  const target = page.getByRole("button", { name: "Drag photo 1 to reorder" });
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 - 20, from.y + from.height / 2, { steps: 5 }); // past the 5 px activation distance
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
+  await page.mouse.up();
+  await expect(altOf(page, 0)).toHaveValue("Kitchen");
+  await settled(page);
+
+  // Saved in the database (reload shows it) and on the public card
+  await page.reload();
+  await expect(altOf(page, 0)).toHaveValue("Kitchen");
+  await expect(altOf(page, 1)).toHaveValue("Garden");
+  await expect(altOf(page, 2)).toHaveValue("Living room");
+  expect(await coverAltOnPublicCard(page)).toBe("Kitchen");
+
+  // Deleting a photo removes its stored object
+  await page.goto(`/admin/listings/${listing.id}`);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete photo 3" }).click();
+  await expect(tiles(page)).toHaveCount(2);
+  await expect.poll(() => listKeys(`listings/${listing.id}/`)).toHaveLength(2);
+});
+
+test("a file that only pretends to be an image is rejected and its object deleted", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+  const fake = await fixtureFile(`fake-${uid()}.jpg`, Buffer.from("this is plain text, not a JPEG\n".repeat(100)));
+  await chooseTour(page, fake);
+  await expect(page.getByTestId("tour-manager").getByRole("alert")).toContainText("isn't a JPEG");
+  await expect.poll(() => listKeys(`tours/${listing.id}/`)).toEqual([]);
+});
+
+test("a 360° photo that isn't 2:1 is rejected", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+  await chooseTour(page, await fixtureFile(`wide-${uid()}.jpg`, { width: 1920, height: 1080 }));
+  await expect(page.getByTestId("tour-manager").getByRole("alert")).toContainText("2:1");
+  await expect(page.getByTestId("tour-manager").getByText("None yet.")).toBeVisible();
+  expect(await listKeys(`tours/${listing.id}/`)).toEqual([]);
+});
+
+test("a 2:1 panorama is accepted and the tour loads on the listing", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+  await chooseTour(page, await fixtureFile(`pano-${uid()}.jpg`, { width: 2048, height: 1024 }));
+  await expect(page.getByTestId("tour-manager").getByText("A panorama is attached.")).toBeVisible({ timeout: 30_000 });
+  expect(await listKeys(`tours/${listing.id}/`)).toHaveLength(1);
+
+  await page.goto(`/properties/${listing.slug}`);
+  await page.getByRole("button", { name: /Step inside in 360/ }).click();
+  const dialog = page.getByRole("dialog", { name: /360° tour/ });
+  await expect(dialog.locator("canvas")).toBeVisible();
+  await expect(dialog.locator(".animate-spin")).toHaveCount(0, { timeout: 20_000 });
+  // Only media and CSP errors matter here. (The test's injected X-Forwarded-For header makes the
+  // map's cross-origin tile fetch preflight, which the tile server rejects; real browsers don't send it.)
+  expect(errors.filter((e) => /:4566|aurelia-media|Content Security Policy/i.test(e))).toEqual([]);
+
+  // Remove deletes the stored panorama
+  await page.goto(`/admin/listings/${listing.id}`);
+  await page.getByTestId("tour-manager").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByTestId("tour-manager").getByText("None yet.")).toBeVisible();
+  await expect.poll(() => listKeys(`tours/${listing.id}/`)).toEqual([]);
+});
