@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
+_Last updated: 2026-12-15 (phase 5 complete: 5a–5e merged; phase 6 next)_
 
 ## Status at a glance
 
@@ -17,8 +17,8 @@ _Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
-| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a–5d merged (PRs #6, #7, #8, #10); 5e built (PR pending) |
-| 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
+| 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
+| 6 | Tests, Dockerfile, health endpoint | ⬜ **Next up** (see below) |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
@@ -60,9 +60,9 @@ _Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
 - Prices are PKR in crore/lakh (`formatPrice`, plus `formatPriceShort` for map pins and `pkrParts` for big stats, all in `src/lib/format.ts`). The price filter uses PKR steps.
 - `Property.landMarla` holds plot size (20 marla = 1 kanal). Houses, villas and plots show it in kanal/marla (`formatLand`); covered area stays in sq ft.
 
-## Phase 5: admin and back end (in progress)
+## Phase 5: admin and back end (done)
 
-Shipped as four PRs, each merged before the next starts. Owner decisions: LocalStack locally for both S3 and SES; drafts via `published` + `publishedAt`; tests committed with every PR; security hardening designed in up front.
+Shipped as five PRs, each merged before the next starts. Owner decisions: LocalStack locally for both S3 and SES; drafts via `published` + `publishedAt`; tests committed with every PR; security hardening designed in up front.
 
 ### 5a: foundations, auth, listings (merged, PR #6)
 - **Route groups:** public pages live in `src/app/(site)/` (its layout adds the preloader, cursor, smooth scroll, header and footer). `src/app/admin/` has its own plain layout. The root `not-found.tsx` wraps `NotFoundContent` in `SiteChrome` for unmatched URLs.
@@ -157,7 +157,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **Tests:** unit tests for phone parsing, the settings and agent schemas, `uniqueSlug` and agent keys. E2e covers creating an agent (with a validation error), uploading a photo (a fake JPEG is rejected and deleted), replacing it (the old object is deleted), assigning the agent to a new listing and seeing them on `/agents`, `/agents/{slug}` and the listing, editing settings and checking the footer's phone and WhatsApp link, and deleting an agent who has listings.
 - **Not in 5d:** `/admin/account` (password change) moved to 5e.
 
-### 5e: admin account and admin bootstrap (built on `feature/admin-account`)
+### 5e: admin account and admin bootstrap (merged, PR #11)
 - **`/admin/account`:** change the password (current, new, confirm).
     - **Validation:** `requireAdmin` first, then zod (`changePasswordSchema` in `src/lib/password-policy.ts`). The new password must pass the rules (12–128 characters; three character types or a 20+ character passphrase; not common; not containing the email name) and differ from the current one.
     - **Checking the current password:** verified with the scrypt helpers. Wrong attempts are recorded in `LoginAttempt` and limited exactly like sign-ins (5 per IP per 15 minutes, 10 per account per hour), so a stolen session can't be used to guess faster.
@@ -166,7 +166,20 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **`npm run admin:bootstrap` (`scripts/admin-bootstrap.ts`):** creates the first admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` without touching content (unlike `db:seed`, which wipes listings, agents and enquiries). `--reset` sets a new password for a lost account, signs out its sessions and clears its failed sign-ins. In production it refuses the default or a weak password, using the same rules as the account page; the seed's guard now uses those rules too.
 - **Docs:** the README now covers local setup, creating the first production admin, routine rotation, lost-password reset and `SESSION_SECRET` rotation.
 - **Tests:** unit tests for the password rules, the change-password schema and the production seed guard. E2e uses a throwaway admin: a wrong current password, a weak password and a mismatched confirmation are rejected (and the old password still works); a successful change keeps this session, signs out a second signed-in session, and the old password stops working while the new one works; the sixth wrong attempt is locked out.
+- **Instant admin navigation:** every admin page renders its data inside Suspense behind a shared `PanelSkeleton`, so side-nav links, filters and opening a row switch at once instead of blocking on the database. This clears Next's "uncached data during a navigation" dev insight on all admin routes.
 - Admin user management (several admins, roles) stays out of scope.
+
+### Carried forward from phase 5
+- **Issue #9:** after an admin edit, another visitor can get the old `"use cache"` data once (availability is already read uncached). Revisit in phase 8 with the production cache handler.
+- **e2e in CI:** e2e runs locally only (it needs LocalStack, which needs `LOCALSTACK_AUTH_TOKEN`). Decide in phase 6.
+
+## Next up: phase 6 (tests and packaging)
+Start from an up-to-date `main` on a new branch. Already in place: Vitest (`tests/unit/`), Playwright (`tests/e2e/`, a production build on :3100), and CI for lint, types, unit tests and build.
+- **Dockerfile:** multi-stage (deps → build → a slim runtime on Next's standalone output), running as a non-root user, with the Prisma client generated at build time. Migrations run as a separate step, not on start-up.
+- **Compose:** the full local stack (app + Postgres + LocalStack) with `docker compose up`; the app talks to the other services over the compose network.
+- **`/api/health`:** liveness plus a database check, uncached, for the ALB and ECS health checks in phase 8.
+- **e2e:** add specs for public search and filters, and for the enquiry path from a listing page. Decide whether CI runs e2e: either the LocalStack token as a repo secret, or a CI project that skips the upload and SES specs.
+
 
 ## Later phases
 - **6. Tests and packaging:** Vitest (unit), Playwright (end-to-end: search, enquiry, admin upload), a multi-stage Dockerfile, a full local stack in compose, and a `/api/health` endpoint.
