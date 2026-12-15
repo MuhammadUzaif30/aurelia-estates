@@ -58,7 +58,9 @@ test("a new listing is a draft until it has a photo and is published", async ({ 
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Delete listing" }).click();
     await expect(page).toHaveURL(/\/admin\/listings\?deleted=1$/);
-    await expect(page.getByText(title).filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByText("Listing deleted.")).toBeVisible();
+    // Scoped to the table: Next's route announcer can still read the old page title (the listing's name)
+    await expect(page.getByRole("table").getByText(title)).toHaveCount(0);
     expect(await listKeys(`listings/${id}/`)).toEqual([]);
   } finally {
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
