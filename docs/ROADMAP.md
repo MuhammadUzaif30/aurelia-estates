@@ -38,7 +38,7 @@ _Last updated: 2026-12-15_
 - MapLibre 3D map with price pins, 360° tour, SVG floor plan, animated filter grid, enquiry morph.
 
 ### Design pass (branch `redesign/villa-hero-themes`)
-- **Hero, wide landscape screens:** the villa-lift hero. It uses two aligned renders; scrolling pins the hero for about 3 screens while the upper floor lifts off and room labels appear. Built by `scripts/build-hero-assets.mjs` → `public/hero/`; geometry is in `src/components/hero/villa-geometry.ts`.
+- **Hero, wide landscape screens:** the villa-lift hero. It uses two aligned renders; scrolling pins the hero for about 3 screens while the upper floor lifts off to show the rooms inside. Built by `scripts/build-hero-assets.mjs` → `public/hero/`; geometry is in `src/components/hero/villa-geometry.ts`.
 - **Night hero (Noir theme):** the same three layers built from night renders (`node scripts/build-hero-assets.mjs <bg> <lifted> night` → `villa-*-night-*.webp`). CSS picks the set by `data-theme`; the night set loads on the client (at once in Noir, after the hero is ready in Limestone), and `setTheme` waits up to 400 ms for the new set to decode (`onThemePrepare` in `src/lib/use-theme.ts`) so the cross-fade never shows a blank frame.
 - **Hero, phones and portrait tablets:** `PhotoHero`, a single full-screen dusk photo, the same in both themes. Which hero shows is decided by `HERO_WIDE` (in villa-geometry.ts) and mirrored by `.hero-wide` / `.hero-narrow` in `globals.css`.
 - The hero search hands over to a header search once it scrolls away (`src/lib/hero-search.ts`).
@@ -55,10 +55,17 @@ _Last updated: 2026-12-15_
   - phone and tablet spacing fixes.
 - **Not chosen:** the earlier plan to render a Blender frame-sequence hero was replaced by the villa-lift approach.
 
+### Islamabad relocation
+- All sample content now sits in Islamabad: sectors and societies (E-7, F-6, F-11, Blue Area, DHA Phase 2, Bahria Enclave, Gulberg Greens) with real coordinates. Agents, addresses, buildings and phone numbers are fictional.
+- Prices are PKR in crore/lakh (`formatPrice`, plus `formatPriceShort` for map pins and `pkrParts` for big stats, all in `src/lib/format.ts`). The price filter uses PKR steps.
+- `Property.landMarla` holds plot size (20 marla = 1 kanal). Houses, villas and plots show it in kanal/marla (`formatLand`); covered area stays in sq ft.
+
 ## Next up: phase 5 (admin and back end)
 - **Admin panel:** auth for admins only. Create, edit and publish listings and agents, with photo ordering.
 - **Enquiries:** stored in the database, with an inbox and status in the admin panel and an email notification.
 - **Uploads:** photos to S3 via presigned URLs (MinIO or LocalStack locally), served through CloudFront later.
+- **360° tours:** a "360° photo" field on the listing form. It accepts an equirectangular JPEG (2:1, from an Insta360 / Ricoh Theta or a phone panorama app), uploads through the same presigned flow and sets `Property.tourUrl`. Check for a 2:1 ratio and cap the size at about 8K × 4K. The viewer (`virtual-tour.tsx`, `tour-scene.tsx`) already works; the two seeded tours are CC0 samples.
+- **Listing form, Pakistan fields:** price in PKR, plot size in kanal/marla (`landMarla`) and covered area in sq ft.
 - **Email:** SES (LocalStack locally).
 - Settings editing: phone, email, office address.
 

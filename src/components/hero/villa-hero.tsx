@@ -14,14 +14,12 @@ import {
   HERO_NARROW,
   HERO_WIDE,
   IMG,
-  LABELS,
   SIZES,
   SRC,
   SRC_NIGHT,
   UPPER_STYLE,
   ZOOM_MAX,
   ZOOM_ORIGIN,
-  type RoomLabel,
 } from "./villa-geometry";
 
 /**
@@ -31,7 +29,7 @@ import {
  * the upper floor cut out with its underside, and a copy of the ground floor
  * that hides that underside while the floor is lowered. Scroll timeline over
  * the ~3 pinned screens:
- *   0–20% intro fades · 20–60% floor rises · 60–85% room labels · 85–100% hold
+ *   0–20% intro fades · 20–80% floor rises · 80–100% hold
  *
  * Shown only on wide, landscape screens (HERO_WIDE); elsewhere PhotoHero takes
  * its place, and this one neither animates nor downloads its layers.
@@ -116,27 +114,13 @@ export function VillaHero({ heading, search }: { heading: ReactNode; search: Rea
         // 0–20%: heading, search and hint fade out gently
         tl.to(q("[data-intro]"), { autoAlpha: 0, y: -14, duration: 0.2, ease: "power1.inOut" }, 0)
           .to(q("[data-scrim-top]"), { opacity: 0.35, duration: 0.2 }, 0)
-          // 20–60%: upper floor rises to its position in the lifted render
+          // 20–80%: upper floor rises to its position in the lifted render
           // (y: 0 discards the CSS closed-state transform GSAP would otherwise read back as px)
-          .fromTo(q("[data-upper]"), { y: 0, yPercent: CLOSED_Y_PERCENT }, { y: 0, yPercent: 0, duration: 0.4, ease: "power2.inOut" }, 0.2)
+          .fromTo(q("[data-upper]"), { y: 0, yPercent: CLOSED_Y_PERCENT }, { y: 0, yPercent: 0, duration: 0.6, ease: "power2.inOut" }, 0.2)
           // A slight push-in across the lift, all layers together
-          .fromTo(stage.current, { scale: 1 }, { scale: ZOOM_MAX, duration: 0.65, ease: "power1.inOut" }, 0.2);
+          .fromTo(stage.current, { scale: 1 }, { scale: ZOOM_MAX, duration: 0.75, ease: "power1.inOut" }, 0.2);
 
-        // 60–85%: labels arrive one by one
-        q("[data-label]").forEach((label, i) => {
-          const at = 0.6 + i * 0.0625;
-          const down = label.dataset.dir === "down";
-          tl.fromTo(label.querySelector("[data-dot]"), { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.02 }, at)
-            .fromTo(label.querySelector("[data-line]"), { scaleY: 0 }, { scaleY: 1, duration: 0.03, ease: "power2.out" }, at + 0.01)
-            .fromTo(
-              label.querySelector("[data-chip]"),
-              { autoAlpha: 0, y: down ? -6 : 6 },
-              { autoAlpha: 1, y: 0, duration: 0.03, ease: "power2.out" },
-              at + 0.025,
-            );
-        });
-
-        // 85–100%: hold
+        // 80–100%: hold on the open house
         tl.set({}, {}, 1);
       });
       return () => mm.revert();
@@ -215,9 +199,6 @@ export function VillaHero({ heading, search }: { heading: ReactNode; search: Rea
             />
           </div>
 
-          {LABELS.map((l) => (
-            <Label key={l.name} {...l} />
-          ))}
         </div>
 
         <div data-scrim-top className="villa-scrim-top pointer-events-none absolute inset-x-0 top-0" aria-hidden />
@@ -297,37 +278,5 @@ function Layer({
         draggable={false}
       />
     </picture>
-  );
-}
-
-function Label({ name, x, y, dir }: RoomLabel) {
-  const down = dir === "down";
-  return (
-    <div
-      data-label
-      data-dir={dir}
-      className="villa-label absolute size-0"
-      style={{ left: `${(x / IMG.w) * 100}%`, top: `${(y / IMG.h) * 100}%` }}
-      aria-hidden
-    >
-      {/* Wrappers position (CSS translate); inner spans are what GSAP animates */}
-      <span className="absolute -translate-x-1/2 -translate-y-1/2">
-        <span
-          data-dot
-          className="block size-[7px] rounded-full bg-brand shadow-[0_0_0_3px_color-mix(in_oklch,var(--brand)_30%,transparent)]"
-        />
-      </span>
-      <span className={cn("villa-label-line absolute left-0 w-px -translate-x-1/2", down ? "top-[5px]" : "bottom-[5px]")}>
-        <span data-line className={cn("block size-full bg-contrast/80", down ? "origin-top" : "origin-bottom")} />
-      </span>
-      <span className={cn("villa-label-chip absolute left-0 -translate-x-1/2", down ? "villa-label-chip-down" : "villa-label-chip-up")}>
-        <span
-          data-chip
-          className="block rounded-full border border-contrast/20 bg-canvas/55 px-2.5 py-1 tabular-nums text-[0.55rem] tracking-[0.22em] whitespace-nowrap text-contrast uppercase backdrop-blur-md md:px-3 md:text-[0.62rem]"
-        >
-          {name}
-        </span>
-      </span>
-    </div>
   );
 }
