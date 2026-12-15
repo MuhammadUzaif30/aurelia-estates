@@ -1,7 +1,9 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { log } from "@/lib/logger";
+import { sendEnquiryEmails } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { clientIpHash } from "@/lib/request";
 
@@ -13,7 +15,8 @@ export type EnquiryState =
 const schema = z.object({
   propertyId: z.cuid().optional().or(z.literal("").transform(() => undefined)),
   name: z.string().trim().min(2, "Please tell us your name").max(80),
-  email: z.string().trim().pipe(z.email("That email doesn't look right").max(120)),
+  // Stored lower-cased so the one-auto-reply-per-address limit compares like with like
+  email: z.string().trim().toLowerCase().pipe(z.email("That email doesn't look right").max(120)),
   phone: z
     .string()
     .trim()
@@ -57,7 +60,9 @@ export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Pr
   });
   log.info("enquiry.created", { enquiryId: enquiry.id, propertyId: propertyExists ? propertyId : null });
 
-  // Phase 5: notify the admin and auto-reply to the buyer via AWS SES.
+  // Only reached after the honeypot, validation and rate limit above. Runs after the
+  // response is sent, so email never slows down or fails the buyer's submission.
+  after(() => sendEnquiryEmails(enquiry.id));
 
   return { status: "success", name: data.name.split(" ")[0] };
 }
