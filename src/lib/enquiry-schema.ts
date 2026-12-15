@@ -1,0 +1,57 @@
+import { z } from "zod";
+
+// Enquiry inbox: statuses, filters and the update form. Pure, so it is unit-tested.
+
+export const ENQUIRY_STATUSES = ["NEW", "CONTACTED", "VIEWING_SCHEDULED", "NEGOTIATING", "CLOSED_WON", "CLOSED_LOST"] as const;
+export type EnquiryStatusValue = (typeof ENQUIRY_STATUSES)[number];
+
+export const ENQUIRY_STATUS_LABEL: Record<EnquiryStatusValue, string> = {
+  NEW: "New",
+  CONTACTED: "Contacted",
+  VIEWING_SCHEDULED: "Viewing scheduled",
+  NEGOTIATING: "Negotiating",
+  CLOSED_WON: "Closed won",
+  CLOSED_LOST: "Closed lost",
+};
+
+export const INBOX_PAGE_SIZE = 20;
+
+/** URL search params → a safe inbox query (unknown values fall back to defaults). */
+export function parseInboxQuery(sp: Record<string, string | string[] | undefined>) {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const status = one(sp.status).toUpperCase();
+  const page = Number.parseInt(one(sp.page), 10);
+  const id = one(sp.id);
+  return {
+    status: (ENQUIRY_STATUSES as readonly string[]).includes(status) ? (status as EnquiryStatusValue) : undefined,
+    q: one(sp.q).trim().slice(0, 100),
+    page: Number.isFinite(page) && page > 0 ? Math.min(page, 10_000) : 1,
+    id: /^[a-z0-9]{20,32}$/.test(id) ? id : undefined,
+  };
+}
+
+export type InboxQuery = ReturnType<typeof parseInboxQuery>;
+
+/** Inbox URL keeping the current filters; `patch` overrides individual params. */
+export function inboxHref(q: InboxQuery, patch: Partial<InboxQuery> = {}): string {
+  const next = { ...q, ...patch };
+  const params = new URLSearchParams();
+  if (next.status) params.set("status", next.status);
+  if (next.q) params.set("q", next.q);
+  if (next.page > 1) params.set("page", String(next.page));
+  if (next.id) params.set("id", next.id);
+  const s = params.toString();
+  return `/admin/enquiries${s ? `?${s}` : ""}`;
+}
+
+export const updateEnquirySchema = z.object({
+  id: z.cuid(),
+  status: z.enum(ENQUIRY_STATUSES, "Choose a status"),
+  notes: z
+    .string()
+    .max(5000, "Notes can be up to 5,000 characters")
+    .transform((v) => v.trim() || null),
+});
+
+/** Property statuses an admin can set from an enquiry (closing a deal, or reopening). */
+export const DEAL_PROPERTY_STATUSES = ["AVAILABLE", "UNDER_OFFER", "SOLD", "RENTED"] as const;

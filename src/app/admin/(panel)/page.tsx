@@ -16,7 +16,7 @@ export default async function DashboardPage() {
   const stats = [
     { label: "Live listings", value: d.published, href: "/admin/listings" },
     { label: "Drafts", value: d.drafts, href: "/admin/listings" },
-    { label: "New enquiries", value: d.newEnquiries },
+    { label: "New enquiries", value: d.newEnquiries, href: "/admin/enquiries?status=NEW" },
   ];
 
   return (
@@ -49,17 +49,22 @@ export default async function DashboardPage() {
         ) : (
           <ul className="mt-4 divide-y divide-contrast/10 border-y border-contrast/10">
             {d.recentEnquiries.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div className="min-w-0">
-                  <p className="truncate">{e.name}</p>
-                  <p className="truncate text-sm text-subtle">{e.property?.title ?? "General enquiry"}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  {e.status === "NEW" && <Badge tone="brand">New</Badge>}
-                  <time className="text-sm text-subtle" dateTime={e.createdAt.toISOString()}>
-                    {dateFmt.format(e.createdAt)}
-                  </time>
-                </div>
+              <li key={e.id}>
+                <Link
+                  href={`/admin/enquiries?id=${e.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 transition-colors hover:bg-surface/60"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate">{e.name}</p>
+                    <p className="truncate text-sm text-subtle">{e.property?.title ?? "General enquiry"}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {e.status === "NEW" && <Badge tone="brand">New</Badge>}
+                    <time className="text-sm text-subtle" dateTime={e.createdAt.toISOString()}>
+                      {dateFmt.format(e.createdAt)}
+                    </time>
+                  </div>
+                </Link>
               </li>
             ))}
           </ul>

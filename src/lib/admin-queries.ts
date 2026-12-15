@@ -1,4 +1,6 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
+import { INBOX_PAGE_SIZE, type InboxQuery } from "@/lib/enquiry-schema";
 import { prisma } from "@/lib/prisma";
 
 // Admin reads: uncached on purpose (admins must see their own writes, drafts included).
@@ -54,4 +56,52 @@ export async function getListingFormOptions() {
     prisma.property.findMany({ distinct: ["area"], select: { area: true }, orderBy: { area: "asc" } }),
   ]);
   return { agents, areas: areas.map((a) => a.area).filter(Boolean) };
+}
+
+export async function getInbox(query: InboxQuery) {
+  const search: Prisma.EnquiryWhereInput = query.q
+    ? {
+        OR: [
+          { name: { contains: query.q, mode: "insensitive" } },
+          { email: { contains: query.q, mode: "insensitive" } },
+          { phone: { contains: query.q } },
+          // A phone-looking query also matches however the number was typed ("0300-1234567" vs "0300 1234567")
+          ...(/^[+\d\s()-]{7,}$/.test(query.q) ? [{ phone: { contains: query.q.replace(/\D/g, "").slice(-7) } }] : []),
+        ],
+      }
+    : {};
+  const where: Prisma.EnquiryWhereInput = { ...search, ...(query.status ? { status: query.status } : {}) };
+
+  const [total, rows, byStatus, failedEmails] = await Promise.all([
+    prisma.enquiry.count({ where }),
+    prisma.enquiry.findMany({
+      where,
+      // Enum order puts NEW first, then newest first within each status
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      skip: (query.page - 1) * INBOX_PAGE_SIZE,
+      take: INBOX_PAGE_SIZE,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        status: true,
+        emailStatus: true,
+        createdAt: true,
+        property: { select: { title: true } },
+      },
+    }),
+    prisma.enquiry.groupBy({ by: ["status"], where: search, _count: { _all: true } }),
+    prisma.enquiry.count({ where: { emailStatus: "FAILED" } }),
+  ]);
+
+  const counts = Object.fromEntries(byStatus.map((g) => [g.status, g._count._all])) as Partial<Record<string, number>>;
+  return { total, rows, counts, failedEmails, pages: Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE)) };
+}
+
+export async function getEnquiry(id: string) {
+  return prisma.enquiry.findUnique({
+    where: { id },
+    include: { property: { select: { id: true, title: true, slug: true, status: true, purpose: true, published: true } } },
+  });
 }

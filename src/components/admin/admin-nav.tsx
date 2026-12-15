@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/listings", label: "Listings" },
+  { href: "/admin/enquiries", label: "Enquiries" },
 ];
 
 /** Highlights the current section. Reads the URL, so it renders inside Suspense with AdminNavLinks as fallback. */
