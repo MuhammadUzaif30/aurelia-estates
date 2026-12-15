@@ -50,6 +50,9 @@ model Property {
   purpose     ListingPurpose @default(SALE)
   status      PropertyStatus @default(AVAILABLE)
   featured    Boolean        @default(false)
+  // Drafts are visible only in the admin. publishedAt is kept when unpublishing.
+  published   Boolean        @default(false)
+  publishedAt DateTime?
 
   // Price stored in the smallest currency unit to avoid float errors
   priceCents  BigInt
@@ -81,6 +84,7 @@ model Property {
   updatedAt   DateTime       @updatedAt
 
   @@index([status, featured])
+  @@index([published, status])
   @@index([city, type, purpose])
   @@index([priceCents])
 }
@@ -145,7 +149,21 @@ model AdminUser {
   email        String   @unique
   name         String
   passwordHash String
+  // Part of every session cookie; bumping it signs the admin out everywhere
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
+}
+
+// Login throttling: failed attempts counted per IP hash and per account (email hash)
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  ipHash    String
+  emailHash String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([emailHash, createdAt])
 }
 
 // Key/value site settings (phone, WhatsApp, office address...)

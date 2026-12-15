@@ -5,7 +5,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { PropertyFilters } from "@/lib/filters";
 
 // All public reads are cached and tagged. Admin mutations call
-// updateTag("properties") etc. so changes appear immediately (phase 5).
+// updateTag("properties") etc. so changes appear immediately.
+// Every public property read filters on `published`: drafts are admin-only.
 
 const PUBLIC_STATUSES = ["AVAILABLE", "UNDER_OFFER", "SOLD", "RENTED"] as const;
 
@@ -21,7 +22,7 @@ export async function getFeaturedProperties() {
   cacheTag("properties");
 
   return prisma.property.findMany({
-    where: { featured: true, status: { in: ["AVAILABLE", "UNDER_OFFER"] } },
+    where: { published: true, featured: true, status: { in: ["AVAILABLE", "UNDER_OFFER"] } },
     orderBy: { priceCents: "desc" },
     include: cardInclude,
   });
@@ -32,7 +33,7 @@ export async function searchProperties(filters: PropertyFilters) {
   cacheLife("hours");
   cacheTag("properties");
 
-  const where: Prisma.PropertyWhereInput = { status: { in: [...PUBLIC_STATUSES] } };
+  const where: Prisma.PropertyWhereInput = { published: true, status: { in: [...PUBLIC_STATUSES] } };
   if (filters.purpose) where.purpose = filters.purpose;
   if (filters.type) where.type = filters.type;
   if (filters.area) where.area = filters.area;
@@ -69,6 +70,7 @@ export async function getFilterOptions() {
   cacheTag("properties");
 
   const areas = await prisma.property.findMany({
+    where: { published: true },
     distinct: ["area"],
     select: { area: true },
     orderBy: { area: "asc" },
@@ -81,7 +83,7 @@ export async function getPropertySlugs() {
   cacheLife("hours");
   cacheTag("properties");
 
-  const rows = await prisma.property.findMany({ select: { slug: true } });
+  const rows = await prisma.property.findMany({ where: { published: true }, select: { slug: true } });
   return rows.map((r) => r.slug);
 }
 
@@ -91,7 +93,7 @@ export async function getPropertyBySlug(slug: string) {
   cacheTag("properties", `property:${slug}`);
 
   return prisma.property.findUnique({
-    where: { slug },
+    where: { slug, published: true },
     include: { images: { orderBy: { position: "asc" } }, agent: true },
   });
 }
@@ -104,6 +106,7 @@ export async function getSimilarProperties(id: string, type: string, purpose: st
   return prisma.property.findMany({
     where: {
       id: { not: id },
+      published: true,
       status: { in: ["AVAILABLE", "UNDER_OFFER"] },
       OR: [{ type: type as never }, { purpose: purpose as never }],
     },
@@ -119,7 +122,7 @@ export async function getPropertiesBySlugs(slugs: string[]) {
   cacheTag("properties");
 
   if (slugs.length === 0) return [];
-  return prisma.property.findMany({ where: { slug: { in: slugs } }, include: cardInclude });
+  return prisma.property.findMany({ where: { slug: { in: slugs }, published: true }, include: cardInclude });
 }
 
 export async function getAgents() {
@@ -129,7 +132,7 @@ export async function getAgents() {
 
   return prisma.agent.findMany({
     orderBy: { position: "asc" },
-    include: { _count: { select: { properties: true } } },
+    include: { _count: { select: { properties: { where: { published: true } } } } },
   });
 }
 
@@ -142,7 +145,7 @@ export async function getAgentBySlug(slug: string) {
     where: { slug },
     include: {
       properties: {
-        where: { status: { in: [...PUBLIC_STATUSES] } },
+        where: { published: true, status: { in: [...PUBLIC_STATUSES] } },
         include: cardInclude,
         orderBy: { priceCents: "desc" },
       },
@@ -164,9 +167,9 @@ export async function getStats() {
   cacheTag("properties");
 
   const [listings, forSale, areas] = await Promise.all([
-    prisma.property.count({ where: { status: { in: ["AVAILABLE", "UNDER_OFFER"] } } }),
-    prisma.property.aggregate({ where: { purpose: "SALE" }, _sum: { priceCents: true } }),
-    prisma.property.findMany({ distinct: ["area"], select: { area: true } }),
+    prisma.property.count({ where: { published: true, status: { in: ["AVAILABLE", "UNDER_OFFER"] } } }),
+    prisma.property.aggregate({ where: { published: true, purpose: "SALE" }, _sum: { priceCents: true } }),
+    prisma.property.findMany({ where: { published: true }, distinct: ["area"], select: { area: true } }),
   ]);
   return {
     listings,
@@ -182,4 +185,17 @@ export async function getSettings() {
 
   const rows = await prisma.setting.findMany();
   return Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, string>;
+}
+
+/** For sitemap.xml: published listings and all agents, with last-modified dates. */
+export async function getSitemapEntries() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("properties", "agents");
+
+  const [properties, agents] = await Promise.all([
+    prisma.property.findMany({ where: { published: true }, select: { slug: true, updatedAt: true } }),
+    prisma.agent.findMany({ select: { slug: true } }),
+  ]);
+  return { properties, agents };
 }

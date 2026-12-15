@@ -1,10 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Jost, Newsreader } from "next/font/google";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { Header } from "@/components/layout/header";
-import { Cursor } from "@/components/motion/cursor";
-import { Preloader } from "@/components/motion/preloader";
-import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { THEME, THEME_COLOR, THEME_STORAGE_KEY, THEMES } from "@/lib/theme";
 import "./globals.css";
 
@@ -42,21 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="grain flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
-        <Preloader />
-        <Cursor />
-        <a
-          href="#main"
-          className="sr-only z-[100] rounded-full bg-brand px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
-        >
-          Skip to content
-        </a>
-        <SmoothScroll>
-          <Header />
-          <div id="main" className="flex-1">
-            {children}
-          </div>
-          <SiteFooter />
-        </SmoothScroll>
+        {children}
       </body>
     </html>
   );

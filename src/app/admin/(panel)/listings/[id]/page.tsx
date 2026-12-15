@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge } from "@/components/admin/fields";
+import { DeleteListingButton } from "@/components/admin/delete-listing-button";
+import { ListingForm, type ListingFormValues } from "@/components/admin/listing-form";
+import { PageHeader } from "@/components/admin/page-header";
+import { getListingForEdit, getListingFormOptions } from "@/lib/admin-queries";
+import { requireAdmin } from "@/lib/auth";
+import { fromMarla } from "@/lib/listing-schema";
+
+export const metadata: Metadata = { title: "Edit listing" };
+
+export default async function EditListingPage({ params, searchParams }: PageProps<"/admin/listings/[id]">) {
+  await requireAdmin();
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const [p, options] = await Promise.all([getListingForEdit(id), getListingFormOptions()]);
+  if (!p) notFound();
+
+  const land = fromMarla(p.landMarla);
+  const values: ListingFormValues = {
+    id: p.id,
+    title: p.title,
+    slug: p.slug,
+    tagline: p.tagline ?? "",
+    description: p.description,
+    type: p.type,
+    purpose: p.purpose,
+    status: p.status,
+    featured: p.featured,
+    agentId: p.agentId ?? "",
+    pricePkr: p.priceCents > 0n ? String(p.priceCents / 100n) : "",
+    kanal: p.landMarla ? String(land.kanal) : "",
+    marla: p.landMarla ? String(land.marla) : "",
+    areaSqft: p.areaSqft ? String(p.areaSqft) : "",
+    bedrooms: String(p.bedrooms),
+    bathrooms: String(p.bathrooms),
+    parking: String(p.parking),
+    yearBuilt: p.yearBuilt ? String(p.yearBuilt) : "",
+    amenities: p.amenities.join(", "),
+    address: p.address,
+    area: p.area,
+    city: p.city,
+    latitude: p.latitude || p.longitude ? String(p.latitude) : "",
+    longitude: p.latitude || p.longitude ? String(p.longitude) : "",
+    videoUrl: p.videoUrl ?? "",
+    published: p.published,
+    imageCount: p.images.length,
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={p.title}
+        intro={p.published ? undefined : "Draft: only visible in the admin."}
+        actions={
+          <div className="flex items-center gap-3">
+            {p.published ? <Badge tone="brand">Live</Badge> : <Badge tone="muted">Draft</Badge>}
+            {p.published && (
+              <Link href={`/properties/${p.slug}`} className="text-sm text-subtle hover:text-contrast">
+                View on site
+              </Link>
+            )}
+          </div>
+        }
+      />
+      {sp.created && (
+        <p role="status" className="mb-6 border-l-2 border-brand bg-surface px-4 py-3 text-sm">
+          Draft created. Add photos, then publish when it&apos;s ready.
+        </p>
+      )}
+      <ListingForm options={options} values={values} />
+      <div className="mt-16 border-t border-contrast/10 pt-6">
+        <DeleteListingButton id={p.id} title={p.title} />
+      </div>
+    </>
+  );
+}

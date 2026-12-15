@@ -1,9 +1,9 @@
 "use server";
 
-import { createHash } from "node:crypto";
-import { headers } from "next/headers";
 import { z } from "zod";
+import { log } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { clientIpHash } from "@/lib/request";
 
 export type EnquiryState =
   | { status: "idle" }
@@ -25,14 +25,6 @@ const schema = z.object({
 
 const RATE_LIMIT = 5; // enquiries per IP per hour
 
-async function clientIpHash() {
-  const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
-  // Never store raw IPs; salt so hashes can't be reversed with a rainbow table
-  const salt = process.env.IP_HASH_SALT ?? "local-dev-salt";
-  return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
-}
-
 export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Promise<EnquiryState> {
   // Honeypot: real users never see or fill this field
   if (formData.get("company")) return { status: "success", name: "there" };
@@ -52,15 +44,18 @@ export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Pr
     where: { ipHash, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
   });
   if (recent >= RATE_LIMIT) {
+    log.warn("enquiry.rate_limited", { ipHash });
     return { status: "error", message: "You've sent several enquiries already. We'll be in touch shortly." };
   }
 
   const { propertyId, ...data } = parsed.data;
-  const propertyExists = propertyId ? await prisma.property.count({ where: { id: propertyId } }) : 0;
+  const propertyExists = propertyId ? await prisma.property.count({ where: { id: propertyId, published: true } }) : 0;
 
-  await prisma.enquiry.create({
+  const enquiry = await prisma.enquiry.create({
     data: { ...data, ipHash, propertyId: propertyExists ? propertyId : undefined },
+    select: { id: true },
   });
+  log.info("enquiry.created", { enquiryId: enquiry.id, propertyId: propertyExists ? propertyId : null });
 
   // Phase 5: notify the admin and auto-reply to the buyer via AWS SES.
 

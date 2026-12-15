@@ -1,0 +1,113 @@
+"use server";
+
+import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
+import { Prisma } from "@/generated/prisma/client";
+import { requireAdmin } from "@/lib/auth";
+import { listingSchema, publishProblems, type ListingField } from "@/lib/listing-schema";
+import { log } from "@/lib/logger";
+import { deleteMedia } from "@/lib/media";
+import { prisma } from "@/lib/prisma";
+
+export type ListingFormState = {
+  message?: string;
+  error?: string;
+  fieldErrors?: Partial<Record<ListingField, string>>;
+  /** Why publishing was refused (the changes themselves were saved). */
+  problems?: string[];
+};
+
+type Intent = "save" | "publish" | "unpublish";
+
+/** Public pages that show listings are cached under these tags. */
+function refreshPublic(...slugs: (string | undefined)[]) {
+  updateTag("properties");
+  updateTag("agents");
+  for (const s of new Set(slugs)) if (s) updateTag(`property:${s}`);
+}
+
+export async function saveListing(_prev: ListingFormState, formData: FormData): Promise<ListingFormState> {
+  const admin = await requireAdmin();
+
+  const id = String(formData.get("id") ?? "") || undefined;
+  const rawIntent = String(formData.get("intent") ?? "save");
+  const intent: Intent = rawIntent === "publish" || rawIntent === "unpublish" ? rawIntent : "save";
+
+  const parsed = listingSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] ??= issue.message;
+    return { error: "Please check the highlighted fields.", fieldErrors };
+  }
+  const { latitude, longitude, agentId, ...data } = parsed.data;
+  const fields = {
+    ...data,
+    tagline: data.tagline || null,
+    yearBuilt: data.yearBuilt ?? null,
+    videoUrl: data.videoUrl ?? null,
+    // Drafts may not have a map location yet; 0,0 is treated as "unset" by publishProblems
+    latitude: latitude ?? 0,
+    longitude: longitude ?? 0,
+    agentId: agentId ?? null,
+  };
+
+  const existing = id
+    ? await prisma.property.findUnique({ where: { id }, select: { slug: true, published: true, publishedAt: true } })
+    : null;
+  if (id && !existing) return { error: "This listing no longer exists." };
+
+  let saved: { id: string; slug: string };
+  try {
+    saved = existing
+      ? await prisma.property.update({ where: { id }, data: fields, select: { id: true, slug: true } })
+      : await prisma.property.create({ data: { ...fields, published: false }, select: { id: true, slug: true } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return { error: "Please check the highlighted fields.", fieldErrors: { slug: "Another listing already uses this URL" } };
+    }
+    throw e;
+  }
+
+  let result: ListingFormState = { message: "Changes saved." };
+
+  if (intent === "publish") {
+    const imageCount = await prisma.propertyImage.count({ where: { propertyId: saved.id } });
+    const problems = publishProblems({ ...fields, imageCount });
+    if (problems.length) {
+      result = { message: "Changes saved, but the listing can't go live yet.", problems };
+    } else {
+      await prisma.property.update({
+        where: { id: saved.id },
+        data: { published: true, publishedAt: existing?.publishedAt ?? new Date() },
+      });
+      result = { message: "Published. The listing is now live." };
+    }
+  } else if (intent === "unpublish") {
+    // publishedAt is kept as a record of when it first went live
+    await prisma.property.update({ where: { id: saved.id }, data: { published: false } });
+    result = { message: "Unpublished. The listing is now a draft." };
+  }
+
+  log.info("listing.saved", { adminId: admin.id, propertyId: saved.id, intent, created: !existing });
+  refreshPublic(existing?.slug, saved.slug);
+
+  if (!existing) redirect(`/admin/listings/${saved.id}?created=1`);
+  return result;
+}
+
+export async function deleteListing(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const property = await prisma.property.findUnique({
+    where: { id },
+    select: { slug: true, tourUrl: true, images: { select: { url: true } } },
+  });
+  if (!property) redirect("/admin/listings");
+
+  await prisma.property.delete({ where: { id } });
+  log.info("listing.deleted", { adminId: admin.id, propertyId: id });
+  // Objects go after the row: a failed S3 delete leaves an orphan, never a broken listing
+  await deleteMedia([...property.images.map((i) => i.url), property.tourUrl]);
+  refreshPublic(property.slug);
+  redirect("/admin/listings?deleted=1");
+}

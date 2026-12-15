@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { parseEnv } from "@/lib/env-schema";
+
+const DB = { DATABASE_URL: "postgresql://u:p@localhost:5432/db" };
+
+describe("parseEnv", () => {
+  it("fills safe local defaults in development", () => {
+    const env = parseEnv({ ...DB, NODE_ENV: "development" });
+    expect(env.SESSION_SECRET.length).toBeGreaterThanOrEqual(32);
+    expect(env.TRUST_PROXY_HOPS).toBe(0);
+    expect(env.AWS_ENDPOINT_URL).toBeUndefined();
+  });
+
+  it("requires DATABASE_URL", () => {
+    expect(() => parseEnv({ NODE_ENV: "development" })).toThrow(/DATABASE_URL/);
+  });
+
+  it("requires strong secrets in production", () => {
+    expect(() => parseEnv({ ...DB, NODE_ENV: "production" })).toThrow(/SESSION_SECRET/);
+    expect(() => parseEnv({ ...DB, NODE_ENV: "production", SESSION_SECRET: "short", IP_HASH_SALT: "s".repeat(16) })).toThrow(
+      /SESSION_SECRET/,
+    );
+    expect(() => parseEnv({ ...DB, NODE_ENV: "production", SESSION_SECRET: "s".repeat(32) })).toThrow(/IP_HASH_SALT/);
+    const ok = parseEnv({ ...DB, NODE_ENV: "production", SESSION_SECRET: "s".repeat(32), IP_HASH_SALT: "t".repeat(16) });
+    expect(ok.SESSION_SECRET).toBe("s".repeat(32));
+  });
+
+  it("coerces and bounds TRUST_PROXY_HOPS", () => {
+    expect(parseEnv({ ...DB, TRUST_PROXY_HOPS: "1" }).TRUST_PROXY_HOPS).toBe(1);
+    expect(() => parseEnv({ ...DB, TRUST_PROXY_HOPS: "-1" })).toThrow();
+  });
+
+  it("treats blank optional URLs as unset and rejects bad ones", () => {
+    expect(parseEnv({ ...DB, AWS_ENDPOINT_URL: "" }).AWS_ENDPOINT_URL).toBeUndefined();
+    expect(() => parseEnv({ ...DB, S3_PUBLIC_URL: "not a url" })).toThrow(/S3_PUBLIC_URL/);
+  });
+});

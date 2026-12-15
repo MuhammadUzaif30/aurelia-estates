@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { hashPassword } from "../src/lib/password";
+import { seedAdminPassword } from "../src/lib/seed-guard";
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
@@ -267,6 +268,10 @@ const settings: Record<string, string> = {
 };
 
 async function main() {
+  // Fail before touching any data if the admin password is unsafe for this environment
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? "admin@aurelia.local").trim().toLowerCase();
+  const adminPassword = seedAdminPassword(process.env.NODE_ENV, process.env.SEED_ADMIN_PASSWORD);
+
   // Idempotent: wipe content tables, then insert fresh.
   await prisma.$transaction([
     prisma.enquiry.deleteMany(),
@@ -286,6 +291,8 @@ async function main() {
     await prisma.property.create({
       data: {
         ...p,
+        published: true,
+        publishedAt: new Date(),
         agent: { connect: { id: agentIds.get(agentSlug)! } },
         images: {
           create: photos.map((id, i) => ({ url: img(id), alt: `${p.title} — photo ${i + 1}`, position: i })),
@@ -300,8 +307,6 @@ async function main() {
     await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
   }
 
-  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@aurelia.local";
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "change-me-locally";
   await prisma.adminUser.upsert({
     where: { email: adminEmail },
     update: {},
