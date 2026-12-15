@@ -2,10 +2,24 @@ import type { Metadata } from "next";
 import { AccountForm } from "@/components/admin/account-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { requireAdmin } from "@/lib/auth";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Account" };
 
-export default async function AccountPage() {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function AccountPage() {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <AccountPageContent />
+    </Suspense>
+  );
+}
+
+async function AccountPageContent() {
   const admin = await requireAdmin();
   return (
     <>

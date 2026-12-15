@@ -8,10 +8,24 @@ import { Badge } from "@/components/admin/fields";
 import { PageHeader } from "@/components/admin/page-header";
 import { getAgentForEdit } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Edit agent" };
 
-export default async function EditAgentPage({ params, searchParams }: PageProps<"/admin/agents/[id]">) {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function EditAgentPage(props: PageProps<"/admin/agents/[id]">) {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <EditAgentPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function EditAgentPageContent({ params, searchParams }: PageProps<"/admin/agents/[id]">) {
   await requireAdmin();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const a = await getAgentForEdit(id);

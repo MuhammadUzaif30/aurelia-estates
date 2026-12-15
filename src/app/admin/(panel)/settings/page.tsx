@@ -5,10 +5,24 @@ import { requireAdmin } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { resolveNotifyAddress } from "@/lib/mail-templates";
 import { prisma } from "@/lib/prisma";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <SettingsPageContent />
+    </Suspense>
+  );
+}
+
+async function SettingsPageContent() {
   await requireAdmin();
   // Read directly (not the cached public query) so the form always shows what's stored
   const rows = await prisma.setting.findMany();

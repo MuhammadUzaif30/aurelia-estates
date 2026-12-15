@@ -5,10 +5,24 @@ import { PageHeader } from "@/components/admin/page-header";
 import { AgentPortrait } from "@/components/agent/agent-portrait";
 import { getAdminAgents } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Agents" };
 
-export default async function AgentsPage({ searchParams }: PageProps<"/admin/agents">) {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function AgentsPage(props: PageProps<"/admin/agents">) {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <AgentsPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function AgentsPageContent({ searchParams }: PageProps<"/admin/agents">) {
   await requireAdmin();
   const [agents, sp] = await Promise.all([getAdminAgents(), searchParams]);
   const unassigned = Number(sp.deleted);

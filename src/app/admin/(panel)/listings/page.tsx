@@ -5,12 +5,26 @@ import { PageHeader } from "@/components/admin/page-header";
 import { getAdminListings } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Listings" };
 
 const STATUS_LABEL = { AVAILABLE: "Available", UNDER_OFFER: "Under offer", SOLD: "Sold", RENTED: "Rented" } as const;
 
-export default async function ListingsPage({ searchParams }: PageProps<"/admin/listings">) {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function ListingsPage(props: PageProps<"/admin/listings">) {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <ListingsPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function ListingsPageContent({ searchParams }: PageProps<"/admin/listings">) {
   await requireAdmin();
   const [listings, sp] = await Promise.all([getAdminListings(), searchParams]);
 

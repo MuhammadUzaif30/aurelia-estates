@@ -7,12 +7,26 @@ import { getEnquiry, getInbox } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
 import { ENQUIRY_STATUS_LABEL, ENQUIRY_STATUSES, inboxHref, parseInboxQuery } from "@/lib/enquiry-schema";
 import { cn } from "@/lib/utils";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Enquiries" };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 
-export default async function EnquiriesPage({ searchParams }: PageProps<"/admin/enquiries">) {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function EnquiriesPage(props: PageProps<"/admin/enquiries">) {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <EnquiriesPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquiries">) {
   await requireAdmin();
   const query = parseInboxQuery(await searchParams);
   const [inbox, selected] = await Promise.all([getInbox(query), query.id ? getEnquiry(query.id) : null]);

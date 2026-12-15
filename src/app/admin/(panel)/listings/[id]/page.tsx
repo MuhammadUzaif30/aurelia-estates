@@ -10,10 +10,24 @@ import { TourManager } from "@/components/admin/tour-manager";
 import { getListingForEdit, getListingFormOptions } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
 import { fromMarla } from "@/lib/listing-schema";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Edit listing" };
 
-export default async function EditListingPage({ params, searchParams }: PageProps<"/admin/listings/[id]">) {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function EditListingPage(props: PageProps<"/admin/listings/[id]">) {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <EditListingPageContent {...props} />
+    </Suspense>
+  );
+}
+
+async function EditListingPageContent({ params, searchParams }: PageProps<"/admin/listings/[id]">) {
   await requireAdmin();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const [p, options] = await Promise.all([getListingForEdit(id), getListingFormOptions()]);
