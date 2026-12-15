@@ -17,7 +17,7 @@ _Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
-| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a merged (PR #6); 5b merged (PR #7); 5c built (PR pending); 5d to do |
+| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a (PR #6), 5b (PR #7) and 5c (PR #8) merged; 5d built (PR pending) |
 | 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
@@ -128,7 +128,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
     - a 2:1 tour is accepted and loads in the viewer.
 - **CI:** the upload e2e tests stay local. LocalStack would need the auth token as a repo secret and a 1.6 GB image pull on every run; revisit in phase 6 or 9.
 
-### 5c: enquiry inbox and SES (built on `feature/admin-enquiries`)
+### 5c: enquiry inbox and SES (merged, PR #8)
 - **Migration `enquiry_email_status`:** `Enquiry.emailStatus` (PENDING/SENT/FAILED, for the team alert), `emailError` (short SES error, never content) and `autoReplySentAt`. Buyer emails are stored lower-cased (existing rows too) so the per-address limit compares like with like.
 - **`/admin/enquiries`:**
     - status filters with counts (NEW first, then newest), search by name, email or phone, 20 per page;
@@ -141,14 +141,21 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
     - **Auto-reply** to the buyer: at most one per address per hour (claimed under a Postgres advisory lock so parallel submissions can't both send; released if SES fails). It repeats nothing the buyer typed except a first name that passes a strict check, so the form can't be used to send arbitrary text to third parties.
     - Logs carry enquiry ids and SES error codes only, never the message, name or address.
 - **Tests:** unit tests for escaping, header safety, the fallback address, status transitions and contact links; e2e (local, LocalStack) for the alert and auto-reply at `localhost:4566/_aws/ses` with a script-injection string escaped, the one-auto-reply limit, the honeypot sending nothing, the inbox (search, status, notes, contact links, Sold ribbon on the public page) and a failed alert being flagged and retried.
-- **Known gap:** after `updateTag`, `next start` serves the prerendered listing page once more while it regenerates; the next load shows the change. The e2e reloads until the ribbon appears. Revisit with the production cache handler in phase 8.
+- **Known gap ([issue #9](https://github.com/MuhammadUzaif30/aurelia-estates/issues/9), partly fixed in 5d):** after `updateTag`, other visitors get the previous cached data for one more load. 5d reads a listing's availability fresh, so Sold/Rented shows at once; other edits are still stale for one load.
 - **On AWS (phase 8):** verify the sending domain (DKIM, SPF, DMARC) and request SES production access, since the sandbox only delivers to verified addresses, so buyers wouldn't get auto-replies. The app role needs `ses:SendEmail` on that identity.
 
-### 5d: `feature/admin-agents-settings`
-- Agents CRUD, with the photo uploaded through the same flow.
-- Settings: phone, WhatsApp, email, address.
-- `/admin/account`: change password, which bumps `sessionVersion`.
-- Admin user management stays out of scope (seeded admin only).
+### 5d: agents, settings, stale-load fixes (built on `feature/admin-agents-settings`)
+- **`/admin/agents`:** a list in display order with photo, title and listing count. Create and edit cover name, URL (generated from the name, with "-2", "-3" when taken; a typed URL that's taken is a field error), title, bio, email, phone (Pakistani format, normalised) and order.
+    - **Photo:** the same presigned flow under `agents/{id}/` and **the same server-side check** of the stored object (magic bytes, `image-size` dimensions, size; at least 400 px wide, up to 5 MB). Replacing or removing a photo deletes the old object. `Agent.photoUrl` is now optional (migration `agent_photo_optional`); without a photo, public pages show the agent's initials.
+    - **Delete:** the confirm says how many listings become unassigned. Listings stay live with `agentId` null (`onDelete: SetNull`), and the photo object is deleted.
+    - Every write calls `updateTag("agents")` and `updateTag("properties")`, since listing pages show the agent.
+- **`/admin/settings`:** phone, WhatsApp, email and office address, validated with zod. Phone and WhatsApp must be Pakistani numbers (mobile `3XX XXXXXXX`, landline or UAN) and are stored as `+92 …`. The email field explains it is the fallback for enquiry alerts, and says whether `ENQUIRY_NOTIFY_EMAIL` currently overrides it. Saving upserts the `Setting` rows in one transaction, then `updateTag("settings")`.
+- **Shared code:** `src/lib/phone.ts`, `settings-schema.ts`, `agent-schema.ts` (with `uniqueSlug`); `src/lib/media-verify.ts` holds the stored-object check used by listing photos, tours and agent photos. Admin forms submit in a transition, so a failed save keeps what was typed.
+- **Fixes found while testing:**
+    - **Pages regenerated on demand returned 500** (`CLIENT_HOOK_DYNAMIC`): the site header and smooth scrolling read `usePathname()` outside Suspense. Any listing created after the build failed on its first load after an edit. The header now renders its URL-aware version inside Suspense, with the same header as the fallback, and scroll reset is its own Suspense child.
+    - **Issue #9:** a listing's availability (status badge and enquiry panel) is read uncached inside Suspense after `connection()`, so Sold/Rented shows on the first load. The rest of the page stays prerendered.
+- **Tests:** unit tests for phone parsing, the settings and agent schemas, `uniqueSlug` and agent keys. E2e covers creating an agent (with a validation error), uploading a photo (a fake JPEG is rejected and deleted), replacing it (the old object is deleted), assigning the agent to a new listing and seeing them on `/agents`, `/agents/{slug}` and the listing, editing settings and checking the footer's phone and WhatsApp link, and deleting an agent who has listings.
+- **Not in 5d:** `/admin/account` (password change), which was in the original plan, wasn't part of the 5d request; it remains a follow-up. Admin user management stays out of scope (seeded admin only).
 
 ## Later phases
 - **6. Tests and packaging:** Vitest (unit), Playwright (end-to-end: search, enquiry, admin upload), a multi-stage Dockerfile, a full local stack in compose, and a `/api/health` endpoint.
