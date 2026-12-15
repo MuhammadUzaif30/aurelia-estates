@@ -87,6 +87,16 @@ export async function getPropertySlugs() {
   return rows.map((r) => r.slug);
 }
 
+/**
+ * Availability, read without the data cache. After updateTag, other visitors still get
+ * the previous "use cache" entry once (issue #9), and a stale "for sale" on a sold home
+ * misleads buyers, so this one field is always read fresh. Callers render it inside
+ * Suspense after connection().
+ */
+export async function getPropertyAvailability(slug: string) {
+  return prisma.property.findUnique({ where: { slug, published: true }, select: { status: true } });
+}
+
 export async function getPropertyBySlug(slug: string) {
   "use cache";
   cacheLife("hours");

@@ -7,17 +7,15 @@ import { requireAdmin } from "@/lib/auth";
 import { log } from "@/lib/logger";
 import { deleteMedia } from "@/lib/media";
 import { prisma } from "@/lib/prisma";
-import { deleteObjects, markUploadKept, mediaConfigured, objectSize, presignUpload, publicUrl, readObjectHead } from "@/lib/s3";
-import { allowedMime, isUploadKind, objectKey, parseObjectKey, UPLOAD_RULES, verifyImage } from "@/lib/upload-policy";
+import { safeDelete, verifyStoredImage } from "@/lib/media-verify";
+import { markUploadKept, mediaConfigured, presignUpload, publicUrl } from "@/lib/s3";
+import { allowedMime, isListingUploadKind, objectKey, parseObjectKey, UPLOAD_RULES } from "@/lib/upload-policy";
 
 // Two-step upload: the browser posts straight to S3 under a short-lived, tightly
 // conditioned policy, then finalizeUpload verifies the stored object before any row
 // points at it. Every action authorizes itself first.
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
-
-const HEAD_BYTES = 128 * 1024;
-const HEAD_BYTES_RETRY = 1024 * 1024;
 
 function refresh(slug: string) {
   updateTag("properties");
@@ -26,7 +24,7 @@ function refresh(slug: string) {
 
 const createSchema = z.object({
   propertyId: z.cuid(),
-  kind: z.string().refine(isUploadKind),
+  kind: z.string().refine(isListingUploadKind),
   contentType: z.string().max(100),
   size: z.number().int().positive(),
 });
@@ -68,7 +66,7 @@ export async function finalizeUpload(input: { propertyId: string; key: string; a
 
   // Only keys we issued for this listing; never act on arbitrary bucket paths
   const info = parseObjectKey(key);
-  if (!info || info.propertyId !== propertyId) return { ok: false, error: "Invalid upload." };
+  if (!info || info.kind === "agent" || info.ownerId !== propertyId) return { ok: false, error: "Invalid upload." };
 
   const property = await prisma.property.findUnique({
     where: { id: propertyId },
@@ -81,16 +79,9 @@ export async function finalizeUpload(input: { propertyId: string; key: string; a
   }
   if (await prisma.propertyImage.count({ where: { url } })) return { ok: true }; // already finalized
 
-  const size = await objectSize(key);
-  if (size === null) return { ok: false, error: "The upload didn't reach storage. Please try again." };
-
-  let verified = verifyImage(info.kind, info.type, size, await readObjectHead(key, HEAD_BYTES));
-  if (!verified.ok && verified.retryWithMoreBytes) {
-    verified = verifyImage(info.kind, info.type, size, await readObjectHead(key, HEAD_BYTES_RETRY));
-  }
+  const verified = await verifyStoredImage(key, info.kind, info.type);
   if (!verified.ok) {
-    await safeDelete(key);
-    log.warn("media.rejected", { adminId: admin.id, propertyId, kind: info.kind, reason: verified.error });
+    if (verified.deleted) log.warn("media.rejected", { adminId: admin.id, propertyId, kind: info.kind, reason: verified.error });
     return { ok: false, error: verified.error };
   }
 
@@ -116,17 +107,9 @@ export async function finalizeUpload(input: { propertyId: string; key: string; a
     });
   }
 
-  log.info("media.uploaded", { adminId: admin.id, propertyId, kind: info.kind, bytes: size, width: verified.width, height: verified.height });
+  log.info("media.uploaded", { adminId: admin.id, propertyId, kind: info.kind, bytes: verified.bytes, width: verified.width, height: verified.height });
   refresh(property.slug);
   return { ok: true };
-}
-
-async function safeDelete(key: string) {
-  try {
-    await deleteObjects([key]);
-  } catch (e) {
-    log.error("media.delete_failed", { keys: [key], error: e });
-  }
 }
 
 export async function reorderImages(propertyId: string, orderedIds: string[]): Promise<Result> {

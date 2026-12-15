@@ -2,7 +2,7 @@
 
 import Lenis from "lenis";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import { gsap, prefersReducedMotion, ScrollTrigger } from "@/lib/gsap";
 
 const LenisContext = createContext<Lenis | null>(null);
@@ -15,7 +15,6 @@ export const useLenis = () => useContext(LenisContext);
  */
 export function SmoothScroll({ children }: { children: ReactNode }) {
   const [lenis, setLenis] = useState<Lenis | null>(null);
-  const pathname = usePathname();
 
   useEffect(() => {
     if (prefersReducedMotion() || window.matchMedia("(pointer: coarse)").matches) return;
@@ -35,12 +34,25 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // New page: jump to top and let ScrollTrigger re-measure the new layout
+  return (
+    <LenisContext value={lenis}>
+      {children}
+      {/* URL data must sit inside Suspense: read here, the whole site would depend on it
+          and pages regenerated on demand fail to render (CLIENT_HOOK_DYNAMIC) */}
+      <Suspense fallback={null}>
+        <ScrollReset lenis={lenis} />
+      </Suspense>
+    </LenisContext>
+  );
+}
+
+/** New page: jump to top and let ScrollTrigger re-measure the new layout. */
+function ScrollReset({ lenis }: { lenis: Lenis | null }) {
+  const pathname = usePathname();
   useEffect(() => {
     lenis?.scrollTo(0, { immediate: true });
     const id = requestAnimationFrame(() => ScrollTrigger.refresh());
     return () => cancelAnimationFrame(id);
   }, [pathname, lenis]);
-
-  return <LenisContext value={lenis}>{children}</LenisContext>;
+  return null;
 }

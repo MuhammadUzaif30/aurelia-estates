@@ -28,12 +28,14 @@ describe("object keys", () => {
   });
 
   it("parses only keys it could have generated", () => {
-    expect(parseObjectKey(`listings/${PID}/${FID}.png`)).toEqual({ kind: "photo", propertyId: PID, fileId: FID, type: "png" });
-    expect(parseObjectKey(`tours/${PID}/${FID}.jpg`)).toEqual({ kind: "tour", propertyId: PID, fileId: FID, type: "jpeg" });
+    expect(parseObjectKey(`listings/${PID}/${FID}.png`)).toEqual({ kind: "photo", ownerId: PID, fileId: FID, type: "png" });
+    expect(parseObjectKey(`tours/${PID}/${FID}.jpg`)).toEqual({ kind: "tour", ownerId: PID, fileId: FID, type: "jpeg" });
+    expect(parseObjectKey(`agents/${PID}/${FID}.jpg`)).toEqual({ kind: "agent", ownerId: PID, fileId: FID, type: "jpeg" });
     for (const bad of [
       `tours/${PID}/${FID}.png`,
       `listings/${PID}/../${FID}.jpg`,
-      `agents/${PID}/${FID}.jpg`,
+      `testimonials/${PID}/${FID}.jpg`,
+      `agents/${PID}/${FID}.gif`,
       `listings/${PID}/${FID}.jpg.exe`,
       `/listings/${PID}/${FID}.jpg`,
       "",

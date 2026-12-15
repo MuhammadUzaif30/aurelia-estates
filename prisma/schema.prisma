@@ -140,7 +140,7 @@ model Agent {
   bio        String
   email      String
   phone      String
-  photoUrl   String
+  photoUrl   String? // optional: public pages show a monogram without one
   position   Int        @default(0)
   properties Property[]
 }

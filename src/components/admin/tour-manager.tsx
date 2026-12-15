@@ -31,7 +31,7 @@ export function TourManager({ propertyId, tourUrl, publicPath }: { propertyId: s
 
   async function send(file: File) {
     setStatus("Uploading… 0%");
-    const res = await uploadFile(file, "tour", propertyId, (f) => setStatus(`Uploading… ${Math.round(f * 100)}%`));
+    const res = await uploadFile(file, { kind: "tour", propertyId }, (f) => setStatus(`Uploading… ${Math.round(f * 100)}%`));
     setStatus(undefined);
     if (!res.ok) setError(res.error);
     if (inputRef.current) inputRef.current.value = "";

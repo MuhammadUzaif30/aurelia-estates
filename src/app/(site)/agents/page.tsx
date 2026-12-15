@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { AgentPortrait } from "@/components/agent/agent-portrait";
 import Link from "next/link";
 import { getAgents } from "@/lib/queries";
 
@@ -23,13 +23,13 @@ export default async function AgentsPage() {
           <li key={a.id}>
             <Link href={`/agents/${a.slug}`} className="group block">
               <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted">
-                <Image
-                  src={a.photoUrl}
-                  alt={a.name}
-                  fill
+                <AgentPortrait
+                  name={a.name}
+                  photoUrl={a.photoUrl}
                   priority={i < 3}
                   sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                  className="object-cover grayscale transition-all duration-[1.2s] ease-out-expo group-hover:scale-105 group-hover:grayscale-0"
+                  className="grayscale transition-all duration-[1.2s] ease-out-expo group-hover:scale-105 group-hover:grayscale-0"
+                  monogramClassName="text-7xl"
                 />
               </div>
               <div className="mt-5 flex items-baseline justify-between">

@@ -16,14 +16,24 @@ const MENU = [{ href: "/", label: "Home" }, ...NAV, { href: "/favorites", label:
 const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
-export function SiteHeader({ phone, email }: { phone?: string; email?: string }) {
-  const pathname = usePathname();
+type HeaderProps = { phone?: string; email?: string };
+
+/** The header for the current URL. Render inside Suspense (see Header). */
+export function LiveSiteHeader(props: HeaderProps) {
+  return <SiteHeader {...props} pathname={usePathname()} />;
+}
+
+/**
+ * `pathname` is "" in the Suspense fallback, where routes with dynamic params can't
+ * know the URL while prerendering: no link is marked active until the live header streams in.
+ */
+export function SiteHeader({ phone, email, pathname }: HeaderProps & { pathname: string }) {
   const favorites = useFavorites();
   const lenis = useLenis();
   const [scrolled, setScrolled] = useState(false);
   // Menu is "open for a given path": navigating anywhere closes it without an effect
   const [openOn, setOpenOn] = useState<string | null>(null);
-  const open = openOn === pathname;
+  const open = openOn !== null && openOn === pathname;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { AgentPortrait } from "@/components/agent/agent-portrait";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { ArrowLeft, Bath, BedDouble, CalendarDays, Car, Check, LandPlot, Maximize, Phone } from "lucide-react";
 import { Gallery } from "@/components/property/gallery";
@@ -15,7 +16,7 @@ import { VirtualTour } from "@/components/property/virtual-tour";
 import { Reveal, SplitReveal } from "@/components/motion/reveal";
 import { cn } from "@/lib/utils";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
-import { getPropertyBySlug, getPropertySlugs, getSimilarProperties } from "@/lib/queries";
+import { getPropertyAvailability, getPropertyBySlug, getPropertySlugs, getSimilarProperties } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 
 export async function generateStaticParams() {
@@ -53,7 +54,6 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
   if (!p) notFound();
 
   const price = formatPrice(p.priceCents, p.currency, p.purpose);
-  const closed = p.status === "SOLD" || p.status === "RENTED";
   const specs = [
     p.bedrooms > 0 && { icon: BedDouble, label: "Bedrooms", value: p.bedrooms },
     { icon: Bath, label: "Bathrooms", value: p.bathrooms },
@@ -74,7 +74,9 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
       <header className="mt-8 flex flex-col justify-between gap-6 md:flex-row md:items-end">
         <div>
           <div className="flex items-center gap-3">
-            <StatusBadge status={p.status} purpose={p.purpose} className="border border-border" />
+            <Suspense fallback={<span aria-hidden className="inline-block h-[26px] w-[4.5rem] rounded-full border border-border" />}>
+              <LiveStatusBadge slug={slug} purpose={p.purpose} />
+            </Suspense>
             <span className="eyebrow">
               {propertyTypeLabel[p.type]} · {p.area}, {p.city}
             </span>
@@ -159,19 +161,9 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
 
         <aside className="lg:sticky lg:top-28 lg:self-start">
           <div className="rounded-2xl border border-border bg-surface p-8">
-            {closed ? (
-              <div className="py-6">
-                <p className="font-display text-3xl">This home has found its owner.</p>
-                <p className="mt-3 text-subtle">Tell us what you loved about it and we&apos;ll find you something similar.</p>
-                <EnquiryForm className="mt-8" />
-              </div>
-            ) : (
-              <>
-                <p className="eyebrow">Enquire</p>
-                <p className="mt-3 font-display text-3xl leading-tight">Arrange a private viewing</p>
-                <EnquiryForm propertyId={p.id} propertyTitle={p.title} className="mt-8" />
-              </>
-            )}
+            <Suspense fallback={<div aria-hidden className="min-h-[34rem]" />}>
+              <LiveEnquiryPanel slug={slug} id={p.id} title={p.title} />
+            </Suspense>
           </div>
 
           {p.agent && (
@@ -180,7 +172,7 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
               className="mt-6 flex items-center gap-4 rounded-2xl border border-border p-5 transition-colors hover:border-brand/40"
             >
               <div className="relative size-14 shrink-0 overflow-hidden rounded-full">
-                <Image src={p.agent.photoUrl} alt={p.agent.name} fill sizes="56px" className="object-cover" />
+                <AgentPortrait name={p.agent.name} photoUrl={p.agent.photoUrl} sizes="56px" monogramClassName="text-xl" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{p.agent.name}</p>
@@ -195,6 +187,37 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
       <Suspense>
         <Similar id={p.id} type={p.type} purpose={p.purpose} />
       </Suspense>
+    </>
+  );
+}
+
+/*
+ * Availability is read fresh on every request, outside the prerendered shell and the
+ * data cache: after an admin marks a listing sold, other visitors would otherwise see
+ * the old status once (issue #9). Everything else on the page stays prerendered.
+ */
+async function LiveStatusBadge({ slug, purpose }: { slug: string; purpose: "SALE" | "RENT" }) {
+  await connection();
+  const live = await getPropertyAvailability(slug);
+  if (!live) return null;
+  return <StatusBadge status={live.status} purpose={purpose} className="border border-border" />;
+}
+
+async function LiveEnquiryPanel({ slug, id, title }: { slug: string; id: string; title: string }) {
+  await connection();
+  const live = await getPropertyAvailability(slug);
+  if (!live) return null;
+  return live.status === "SOLD" || live.status === "RENTED" ? (
+    <div className="py-6">
+      <p className="font-display text-3xl">This home has found its owner.</p>
+      <p className="mt-3 text-subtle">Tell us what you loved about it and we&apos;ll find you something similar.</p>
+      <EnquiryForm className="mt-8" />
+    </div>
+  ) : (
+    <>
+      <p className="eyebrow">Enquire</p>
+      <p className="mt-3 font-display text-3xl leading-tight">Arrange a private viewing</p>
+      <EnquiryForm propertyId={id} propertyTitle={title} className="mt-8" />
     </>
   );
 }

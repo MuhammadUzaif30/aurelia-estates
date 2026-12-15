@@ -74,7 +74,7 @@ export function PhotoManager({ propertyId, photos }: { propertyId: string; photo
     // One at a time keeps positions in the order chosen
     for (const [i, file] of list.entries()) {
       const update = (patch: Partial<Job>) => setJobs((js) => js.map((j, k) => (k === i ? { ...j, ...patch } : j)));
-      const res = await uploadFile(file, "photo", propertyId, (progress) => update({ progress }));
+      const res = await uploadFile(file, { kind: "photo", propertyId }, (progress) => update({ progress }));
       update(res.ok ? { progress: 1, done: true } : { error: res.error });
     }
     setJobs((js) => js.filter((j) => j.error));

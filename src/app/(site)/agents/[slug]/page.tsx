@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { AgentPortrait } from "@/components/agent/agent-portrait";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -41,7 +41,7 @@ async function AgentDetail({ params }: Pick<PageProps<"/agents/[slug]">, "params
     <>
       <section className="mt-10 grid gap-12 md:grid-cols-[22rem_1fr] md:items-end">
         <div className="relative aspect-[3/4] overflow-hidden rounded-xl">
-          <Image src={a.photoUrl} alt={a.name} fill priority sizes="(min-width: 768px) 22rem, 100vw" className="object-cover" />
+          <AgentPortrait name={a.name} photoUrl={a.photoUrl} priority sizes="(min-width: 768px) 22rem, 100vw" monogramClassName="text-8xl" />
         </div>
         <div>
           <p className="eyebrow">{a.title}</p>
