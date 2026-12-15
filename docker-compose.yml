@@ -18,5 +18,28 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local AWS: S3 (media uploads) and SES (enquiry email). See docker/localstack/init-aws.sh.
+  localstack:
+    image: localstack/localstack:2026.11.3
+    restart: unless-stopped
+    environment:
+      SERVICES: s3,ses
+      # Read from .env by compose; required by recent LocalStack images (free account token)
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-me-central-1}
+      S3_BUCKET: ${S3_BUCKET:-aurelia-media}
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./docker/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
+      - localstack-data:/var/lib/localstack
+    healthcheck:
+      # The image has python but no curl; healthy once init-aws.sh has finished
+      test: ["CMD", "python3", "-c", "import json,sys,urllib.request as u; sys.exit(0 if json.load(u.urlopen('http://localhost:4566/_localstack/init/ready'))['completed'] else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db-data:
+  localstack-data:
