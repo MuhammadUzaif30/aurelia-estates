@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-15 (phase 5a built: admin auth, listings CRUD, drafts, tests, CI)_
+_Last updated: 2026-12-15 (5a merged as PR #6; 5b uploads in progress)_
 
 ## Status at a glance
 
@@ -17,7 +17,7 @@ _Last updated: 2026-12-15 (phase 5a built: admin auth, listings CRUD, drafts, te
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
-| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a built (PR pending); 5b–5d to do |
+| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a merged (PR #6); 5b in progress; 5c–5d to do |
 | 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
@@ -64,7 +64,7 @@ _Last updated: 2026-12-15 (phase 5a built: admin auth, listings CRUD, drafts, te
 
 Shipped as four PRs, each merged before the next starts. Owner decisions: LocalStack locally for both S3 and SES; drafts via `published` + `publishedAt`; tests committed with every PR; security hardening designed in up front.
 
-### 5a: foundations, auth, listings (built on `feature/admin-panel`)
+### 5a: foundations, auth, listings (merged, PR #6)
 - **Route groups:** public pages live in `src/app/(site)/` (its layout adds the preloader, cursor, smooth scroll, header and footer). `src/app/admin/` has its own plain layout. The root `not-found.tsx` wraps `NotFoundContent` in `SiteChrome` for unmatched URLs.
 - **Env:** `src/lib/env.ts` validates `process.env` with zod (schema in `env-schema.ts`). Production requires `SESSION_SECRET` (≥32 chars) and `IP_HASH_SALT` (≥16). See `.env.example`. Code reads `env.X`; only `next.config.ts` and the seed read `process.env`.
 - **Logging:** `src/lib/logger.ts` writes JSON lines to stdout/stderr (`auth.login_failed`, `listing.saved`, …). It never logs secrets or raw IPs.
@@ -95,7 +95,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **CI:** `.github/workflows/ci.yml` runs on PRs and on main: Postgres service, migrate + seed, lint, `next typegen` + tsc, unit tests, build. e2e joins CI in phase 6.
 - `src/lib/media.ts` `deleteMedia()` is the hook for removing S3 objects; it is wired to S3 in 5b.
 
-### 5b: `feature/admin-uploads` (next)
+### 5b: `feature/admin-uploads` (in progress)
 - **LocalStack:**
   - Add a `localstack` service to compose (`SERVICES=s3,ses`, `LOCALSTACK_AUTH_TOKEN`) and `npm run aws:up`.
   - `docker/localstack/init-aws.sh` creates the bucket. **Local only:** public-read on `listings/`, `tours/`, `agents/`, CORS for localhost:3000, a `tmp/` lifecycle rule expiring after 1 day, and SES sender verification.
