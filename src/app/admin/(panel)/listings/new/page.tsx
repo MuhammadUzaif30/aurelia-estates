@@ -3,10 +3,24 @@ import { ListingForm } from "@/components/admin/listing-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { getListingFormOptions } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "New listing" };
 
-export default async function NewListingPage() {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function NewListingPage() {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <NewListingPageContent />
+    </Suspense>
+  );
+}
+
+async function NewListingPageContent() {
   await requireAdmin();
   const options = await getListingFormOptions();
   return (

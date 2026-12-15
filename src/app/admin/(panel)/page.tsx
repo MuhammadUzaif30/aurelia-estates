@@ -4,12 +4,26 @@ import { Badge } from "@/components/admin/fields";
 import { PageHeader } from "@/components/admin/page-header";
 import { getDashboard } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export default async function DashboardPage() {
+/**
+ * The data sits in Suspense inside the page so client navigations within the admin
+ * (filters, opening a row, the side nav) show a skeleton at once instead of blocking.
+ */
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <DashboardPageContent />
+    </Suspense>
+  );
+}
+
+async function DashboardPageContent() {
   const admin = await requireAdmin();
   const d = await getDashboard();
 

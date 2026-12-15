@@ -33,6 +33,9 @@ describe("seed admin password", () => {
     expect(() => seedAdminPassword("production", undefined)).toThrow();
     expect(() => seedAdminPassword("production", DEFAULT_LOCAL_ADMIN_PASSWORD)).toThrow();
     expect(() => seedAdminPassword("production", "short-pw")).toThrow();
-    expect(seedAdminPassword("production", "a-long-unique-password")).toBe("a-long-unique-password");
+    expect(() => seedAdminPassword("production", "aaaaaaaaaaaaaaaa")).toThrow(); // long but weak
+    expect(() => seedAdminPassword("production", "Owner-Secret-2026!", "owner@aurelia.example")).toThrow(/email name/);
+    expect(seedAdminPassword("production", "a-long-unique-passphrase")).toBe("a-long-unique-passphrase");
+    expect(seedAdminPassword("production", "Tr4m-Mango-Pine")).toBe("Tr4m-Mango-Pine");
   });
 });

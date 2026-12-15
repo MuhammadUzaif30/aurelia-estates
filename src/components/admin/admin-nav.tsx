@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/admin/enquiries", label: "Enquiries" },
   { href: "/admin/agents", label: "Agents" },
   { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/account", label: "Account" },
 ];
 
 /** Highlights the current section. Reads the URL, so it renders inside Suspense with AdminNavLinks as fallback. */
@@ -27,6 +28,8 @@ export function AdminNavLinks({ pathname }: { pathname?: string }) {
             key={l.href}
             href={l.href}
             aria-current={active ? "page" : undefined}
+            // On phones the row scrolls sideways: bring the current section into view
+            ref={active ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
             className={cn(
               "px-3 py-2 text-sm whitespace-nowrap transition-colors",
               active ? "bg-contrast/8 text-contrast" : "text-subtle hover:text-contrast",
