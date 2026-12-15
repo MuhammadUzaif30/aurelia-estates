@@ -1,24 +1,27 @@
 "use client";
 
+import { createAgentPhotoUpload, finalizeAgentPhoto } from "@/app/admin/actions/agents";
 import { createUpload, finalizeUpload } from "@/app/admin/actions/media";
-import type { UploadKind } from "@/lib/upload-policy";
 
 export type UploadOutcome = { ok: true } | { ok: false; error: string };
 
+export type UploadTarget = { kind: "photo" | "tour"; propertyId: string } | { kind: "agent"; agentId: string };
+
 /** Presign → POST straight to S3 (with progress) → server verifies the stored object. */
-export async function uploadFile(
-  file: File,
-  kind: UploadKind,
-  propertyId: string,
-  onProgress?: (fraction: number) => void,
-): Promise<UploadOutcome> {
-  const presigned = await createUpload({ propertyId, kind, contentType: file.type, size: file.size });
+export async function uploadFile(file: File, target: UploadTarget, onProgress?: (fraction: number) => void): Promise<UploadOutcome> {
+  const request = { contentType: file.type, size: file.size };
+  const presigned =
+    target.kind === "agent"
+      ? await createAgentPhotoUpload({ agentId: target.agentId, ...request })
+      : await createUpload({ propertyId: target.propertyId, kind: target.kind, ...request });
   if (!presigned.ok) return presigned;
 
   const posted = await postToS3(presigned.url, presigned.fields, file, onProgress);
   if (!posted.ok) return posted;
 
-  return finalizeUpload({ propertyId, key: presigned.key });
+  return target.kind === "agent"
+    ? finalizeAgentPhoto({ agentId: target.agentId, key: presigned.key })
+    : finalizeUpload({ propertyId: target.propertyId, key: presigned.key });
 }
 
 function postToS3(url: string, fields: Record<string, string>, file: File, onProgress?: (f: number) => void): Promise<UploadOutcome> {

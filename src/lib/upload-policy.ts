@@ -3,7 +3,7 @@ import { imageSize } from "image-size";
 // Upload rules shared by the presign step, the server-side verifier and the client
 // pre-checks. Pure: no AWS or Next imports, so it is unit-tested directly.
 
-export type UploadKind = "photo" | "tour";
+export type UploadKind = "photo" | "tour" | "agent";
 
 export const UPLOAD_RULES = {
   photo: {
@@ -18,6 +18,13 @@ export const UPLOAD_RULES = {
     minWidth: 0,
     prefix: "tours",
   },
+  // Portraits are shown at most ~22rem wide (3:4), so 400 px is plenty; 5 MB keeps them light
+  agent: {
+    mimes: ["image/jpeg", "image/png", "image/webp"],
+    maxBytes: 5 * 1024 * 1024,
+    minWidth: 400,
+    prefix: "agents",
+  },
 } as const satisfies Record<UploadKind, { mimes: readonly string[]; maxBytes: number; minWidth: number; prefix: string }>;
 
 /** Equirectangular panoramas are 2:1; allow 1% for odd stitcher output. Capped at 8K × 4K. */
@@ -28,7 +35,8 @@ export type ImageType = "jpeg" | "png" | "webp";
 const MIME_TO_TYPE: Record<string, ImageType> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" };
 const TYPE_TO_EXT: Record<ImageType, string> = { jpeg: "jpg", png: "png", webp: "webp" };
 
-export function isUploadKind(v: unknown): v is UploadKind {
+/** Kinds uploaded from a listing's edit page (agent photos have their own actions). */
+export function isListingUploadKind(v: unknown): v is "photo" | "tour" {
   return v === "photo" || v === "tour";
 }
 
@@ -38,23 +46,24 @@ export function allowedMime(kind: UploadKind, mime: string): mime is (typeof UPL
 
 const CUID = /^[a-z0-9]{20,32}$/;
 
-/** listings/{propertyId}/{fileId}.{ext} or tours/{propertyId}/{fileId}.jpg */
-export function objectKey(kind: UploadKind, propertyId: string, fileId: string, mime: string): string {
-  if (!CUID.test(propertyId) || !CUID.test(fileId)) throw new Error("Invalid id for object key");
+/** listings/{propertyId}/{fileId}.{ext}, tours/{propertyId}/{fileId}.jpg or agents/{agentId}/{fileId}.{ext} */
+export function objectKey(kind: UploadKind, ownerId: string, fileId: string, mime: string): string {
+  if (!CUID.test(ownerId) || !CUID.test(fileId)) throw new Error("Invalid id for object key");
   if (!allowedMime(kind, mime)) throw new Error(`${mime} is not allowed for ${kind}`);
-  return `${UPLOAD_RULES[kind].prefix}/${propertyId}/${fileId}.${TYPE_TO_EXT[MIME_TO_TYPE[mime]]}`;
+  return `${UPLOAD_RULES[kind].prefix}/${ownerId}/${fileId}.${TYPE_TO_EXT[MIME_TO_TYPE[mime]]}`;
 }
 
-const KEY_RE = /^(listings|tours)\/([a-z0-9]{20,32})\/([a-z0-9]{20,32})\.(jpg|png|webp)$/;
+const KEY_RE = /^(listings|tours|agents)\/([a-z0-9]{20,32})\/([a-z0-9]{20,32})\.(jpg|png|webp)$/;
+const PREFIX_TO_KIND: Record<string, UploadKind> = { listings: "photo", tours: "tour", agents: "agent" };
 
 /** Parses a key we generated; anything else (traversal, other prefixes, other owners) yields null. */
-export function parseObjectKey(key: string): { kind: UploadKind; propertyId: string; fileId: string; type: ImageType } | null {
+export function parseObjectKey(key: string): { kind: UploadKind; ownerId: string; fileId: string; type: ImageType } | null {
   const m = KEY_RE.exec(key);
   if (!m) return null;
-  const kind: UploadKind = m[1] === "tours" ? "tour" : "photo";
+  const kind = PREFIX_TO_KIND[m[1]];
   const type: ImageType = m[4] === "jpg" ? "jpeg" : (m[4] as ImageType);
   if (kind === "tour" && type !== "jpeg") return null;
-  return { kind, propertyId: m[2], fileId: m[3], type };
+  return { kind, ownerId: m[2], fileId: m[3], type };
 }
 
 /** Image type from magic bytes, ignoring the file name and declared Content-Type. */
@@ -105,7 +114,7 @@ export function verifyImage(kind: UploadKind, expected: ImageType, size: number,
   const { width, height } = dims;
   if (!width || !height) return { ok: false, error: "Couldn't read the image dimensions.", retryWithMoreBytes: head.length < size };
 
-  if (kind === "photo" && width < rules.minWidth) {
+  if (width < rules.minWidth) {
     return { ok: false, error: `Photos must be at least ${rules.minWidth} px wide (this one is ${width} px).` };
   }
   if (kind === "tour") {
