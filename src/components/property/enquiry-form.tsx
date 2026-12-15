@@ -23,19 +23,34 @@ function Field({
   React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = `enquiry-${name}`;
   const cls = cn(
-    "w-full border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-subtle/50 focus:border-brand",
+    "block w-full border-b bg-transparent py-3 text-base outline-none transition-colors placeholder:text-subtle/50",
     error ? "border-destructive" : "border-input",
   );
+  const control = { id, name, "aria-invalid": !!error, "aria-describedby": error ? `${id}-err` : undefined };
+  // Focus: the label warms to the brand colour and lifts a touch, and a brand
+  // underline draws in from the left over the resting hairline.
   return (
-    <div>
-      <label htmlFor={id} className="field-label">
+    <div className="group">
+      <label
+        htmlFor={id}
+        className="field-label transition-[color,translate] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-focus-within:-translate-y-0.5 group-focus-within:text-brand motion-reduce:transition-none"
+      >
         {label}
       </label>
-      {textarea ? (
-        <textarea id={id} name={name} rows={4} className={cn(cls, "resize-none")} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined} {...props} />
-      ) : (
-        <input id={id} name={name} className={cls} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined} {...props} />
-      )}
+      <div className="relative">
+        {textarea ? (
+          <textarea rows={4} className={cn(cls, "resize-none")} {...control} {...props} />
+        ) : (
+          <input className={cls} {...control} {...props} />
+        )}
+        <span
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-x-0 -bottom-px h-[2px] origin-left scale-x-0 transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-focus-within:scale-x-100 motion-reduce:transition-none",
+            error ? "bg-destructive" : "bg-brand",
+          )}
+        />
+      </div>
       {error && (
         <p id={`${id}-err`} className="mt-1.5 text-xs text-destructive">
           {error}
@@ -113,8 +128,10 @@ export function EnquiryForm({
         </p>
       )}
 
+      {/* layoutId only once sending: with it from the start, Motion animates the
+          button whenever its position shifts (e.g. as the page settles on load). */}
       <motion.button
-        layoutId={`enquiry-cta-${propertyId ?? "general"}`}
+        layoutId={pending ? `enquiry-cta-${propertyId ?? "general"}` : undefined}
         style={{ borderRadius: 999 }}
         type="submit"
         disabled={pending}
