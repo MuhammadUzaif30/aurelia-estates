@@ -53,7 +53,8 @@ test("create an agent, then upload, verify and replace their photo", async ({ pa
 
   // A text file named .jpg passes the browser but fails the server's check, and is deleted
   await input.setInputFiles(await fixtureFile("fake.jpg", Buffer.from("not really an image")));
-  await expect(photo(page).getByRole("alert")).toContainText(/isn't a JPEG, PNG or WebP/);
+  // A full presign, upload and verify round trip: allow for a cold server, as the success path does
+  await expect(photo(page).getByRole("alert")).toContainText(/isn't a JPEG, PNG or WebP/, { timeout: 20_000 });
   await expect.poll(() => listKeys(`agents/${id}/`)).toHaveLength(0);
 
   await input.setInputFiles(await fixtureFile("hira.jpg", { width: 600, height: 800 }));
