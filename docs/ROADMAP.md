@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-15 (5a merged as PR #6; 5b uploads in progress)_
+_Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
 
 ## Status at a glance
 
@@ -17,7 +17,7 @@ _Last updated: 2026-12-15 (5a merged as PR #6; 5b uploads in progress)_
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
-| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a merged (PR #6); 5b in progress; 5c–5d to do |
+| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a merged (PR #6); 5b built (PR pending); 5c–5d to do |
 | 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
@@ -95,18 +95,38 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **CI:** `.github/workflows/ci.yml` runs on PRs and on main: Postgres service, migrate + seed, lint, `next typegen` + tsc, unit tests, build. e2e joins CI in phase 6.
 - `src/lib/media.ts` `deleteMedia()` is the hook for removing S3 objects; it is wired to S3 in 5b.
 
-### 5b: `feature/admin-uploads` (in progress)
-- **LocalStack:**
-  - Add a `localstack` service to compose (`SERVICES=s3,ses`, `LOCALSTACK_AUTH_TOKEN`) and `npm run aws:up`.
-  - `docker/localstack/init-aws.sh` creates the bucket. **Local only:** public-read on `listings/`, `tours/`, `agents/`, CORS for localhost:3000, a `tmp/` lifecycle rule expiring after 1 day, and SES sender verification.
-- **Upload flow:**
-  1. A presigned POST to `tmp/…`, with `content-length-range`, an exact `Content-Type` and a 5-minute expiry.
-  2. `finalizeUpload` runs `HeadObject` plus a ranged GET, then `image-size` to check the real type and dimensions.
-  3. Valid files are copied to their final key; invalid objects are deleted.
-- **360° photos:** JPEG, 2:1 (±1%), at most 8192×4096; the upload sets `tourUrl`.
-- **Photo manager:** drag-and-drop upload, reordering (`reorderImages` in one transaction), alt text, delete.
-- **Cleanup:** deleting a listing, a photo or a tour also deletes the S3 objects. `scripts/s3-reconcile.ts` (dry run by default, `--apply` to delete) finds orphans.
-- `remotePatterns` and the CSP already pick up the origin of `S3_PUBLIC_URL`.
+### 5b: S3 photo and 360° uploads (built on `feature/admin-uploads`)
+- **LocalStack** (`localstack/localstack:2026.11.3`, S3 + SES):
+  - Started with `npm run aws:up`.
+  - Needs `LOCALSTACK_AUTH_TOKEN` in `.env` (a free account token, read by compose); the current image exits without it.
+  - `docker/localstack/init-aws.sh` creates `aurelia-media` with:
+    - CORS for :3000 and :3100 (e2e);
+    - **local-only** public-read on `listings/`, `tours/` and `agents/`;
+    - the lifecycle rule;
+    - the verified SES identities.
+- **Upload flow** (`src/app/admin/actions/media.ts`, rules in `src/lib/upload-policy.ts`):
+  1. `createUpload`: `requireAdmin` first, then the MIME allow-list. It returns a 5-minute presigned POST pinned to one key (`listings/{id}/{hex}.{ext}` or `tours/{id}/{hex}.jpg`), with `content-length-range` (photos 15 MB, tours 25 MB), an exact `Content-Type`, and the `upload=pending` tag (all conditions verified: wrong type or missing tag → 403, too big → 400).
+  2. The browser POSTs straight to S3 with progress (`upload-client.ts`).
+  3. `finalizeUpload` re-checks the key's format and owner, then runs `HeadObject` (stored size) and a ranged GET (128 KB, retried at 1 MB). The **magic bytes** must match the key's type, and the **dimensions come from image-size** on the stored bytes. The client's claims are never used. Photos must be ≥ 800 px wide. Tours must be JPEG, 2:1 ±1% and ≤ 8192×4096. An invalid object is deleted and the upload rejected; a valid one has its pending tag removed and gets its DB row (or `tourUrl`).
+- **PhotoManager:** multi-file choose or drop, per-file progress, drag reordering (dnd-kit, pointer and keyboard) plus up/down buttons. A reorder is saved in one transaction by `reorderImages`. Alt text is edited inline. Delete removes the row and then the object. The first photo is the cover. A live listing can't lose its last photo.
+- **TourManager:** a client-side 2:1 pre-check gives instant feedback, and the server stays the authority. It shows a preview link, "View tour on site" when the listing is live, and Remove (which also deletes the object). Replacing a tour deletes the old object.
+- **Cleanup:**
+  - Deleting a listing deletes all its photos and its tour (`deleteMedia`, after the DB commit; failures are logged).
+  - `npm run media:reconcile [-- --apply] [--min-age-hours=24]` lists and deletes orphans under `listings/`, `tours/` and `agents/` that no row references.
+- **Config:**
+  - `next.config.ts` builds `remotePatterns`, `img-src` and `connect-src` from `S3_PUBLIC_URL`, plus the S3 upload origin (the LocalStack endpoint locally, the regional bucket endpoint on AWS).
+  - `images.dangerouslyAllowLocalIP` is on only when the media host is localhost.
+- **Hydration:** file inputs stay disabled until hydration, so a file picked early is never silently dropped. The login form exposes `data-hydrated` for tests.
+- **Tests:**
+  - Unit: keys, allow-lists, magic bytes, the verifier (sharp-generated images, nothing binary committed), orphan detection.
+  - e2e:
+    - the listing test now uploads its photo through the UI, and deleting the listing empties its S3 prefix;
+    - upload 3 photos (JPEG/PNG/WebP), reorder with the buttons and by drag, and the public card's cover follows;
+    - deleting a photo removes its object;
+    - a fake JPEG is rejected and its object deleted;
+    - a non-2:1 tour is rejected;
+    - a 2:1 tour is accepted and loads in the viewer.
+- **CI:** the upload e2e tests stay local. LocalStack would need the auth token as a repo secret and a 1.6 GB image pull on every run; revisit in phase 6 or 9.
 
 ### 5c: `feature/admin-enquiries`
 - Add `Enquiry.emailStatus` (PENDING/SENT/FAILED) and `emailError`.
@@ -125,7 +145,9 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **7. Terraform bootstrap:** remote state bucket and lock, a GitHub OIDC deploy role, AWS Budgets alerts at $10, $25 and $50, and cost-anomaly detection.
 - **8. Terraform modules:** network → ECR → RDS → ECS Fargate + ALB → S3 + CloudFront + WAF → observability (CloudWatch, X-Ray).
   - **Media bucket:** private, with block-public-access on, read only through CloudFront Origin Access Control. `S3_PUBLIC_URL` = the CloudFront URL. Public-read exists only in the LocalStack init script.
-  - **Lifecycle:** a rule expiring `tmp/` after 1 day; CORS limited to the site origin for presigned POSTs.
+  - **Lifecycle:** expire objects tagged `upload=pending` after 1 day (unfinished uploads; finalize removes the tag). Also run `media:reconcile --apply` as a daily scheduled ECS task for any other orphans.
+  - **CORS:** limited to the site origin, for presigned POSTs.
+  - **App role permissions:** `s3:PutObject` and `s3:PutObjectTagging` (needed to sign the POST policy), `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectTagging`, and `s3:ListBucket` for reconcile, all scoped to the media bucket.
   - **App config:** `TRUST_PROXY_HOPS=1` behind the ALB; `SESSION_SECRET` and `IP_HASH_SALT` come from Secrets Manager.
 - **9. GitHub Actions:**
   - CI: lint, types, tests, checkov, tflint, Trivy;
@@ -153,7 +175,9 @@ npm run db:up                    # Postgres in Docker
 npm run db:migrate && npm run db:seed
 npm run dev                      # http://localhost:3000
 npx tsc --noEmit && npm run lint && npm test # before every commit
-npm run test:e2e                 # Playwright on :3100 (needs the seeded DB)
+npm run aws:up                   # LocalStack S3 + SES (needs LOCALSTACK_AUTH_TOKEN in .env)
+npm run test:e2e                 # Playwright on :3100 (needs the seeded DB and LocalStack)
+npm run media:reconcile          # list orphaned media (add -- --apply to delete)
 ```
 - **Next 16 + `cacheComponents`:** database reads need `"use cache"` or a Suspense boundary.
 - **Prisma:** the CLI is pinned to 7.x; the client is imported from `@/generated/prisma/client`.
