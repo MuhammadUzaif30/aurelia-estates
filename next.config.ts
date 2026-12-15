@@ -12,6 +12,24 @@ function mediaOrigin(): URL | null {
 }
 const media = mediaOrigin();
 
+/**
+ * Where browsers POST uploads: LocalStack locally (same origin as the media URL), the
+ * bucket's regional S3 endpoint on AWS (media itself is then served by CloudFront).
+ */
+function uploadOrigin(): string | null {
+  try {
+    if (process.env.AWS_ENDPOINT_URL) return new URL(process.env.AWS_ENDPOINT_URL).origin;
+  } catch {
+    return null;
+  }
+  const bucket = process.env.S3_BUCKET;
+  return bucket ? `https://${bucket}.s3.${process.env.AWS_REGION ?? "me-central-1"}.amazonaws.com` : null;
+}
+const upload = media ? uploadOrigin() : null;
+
+/** LocalStack runs on localhost, which the image optimizer refuses by default (SSRF guard). */
+const mediaIsLocal = media ? ["localhost", "127.0.0.1"].includes(media.hostname) : false;
+
 // Static CSP without nonces: nonces force every page to render dynamically, which
 // would throw away the prerendered shells cacheComponents gives us. Inline scripts
 // (the theme boot script and Next's payload) therefore need 'unsafe-inline';
@@ -22,8 +40,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   ["img-src 'self' data: blob: https://images.unsplash.com", media?.origin].filter(Boolean).join(" "),
   "font-src 'self'",
-  // Map tiles, glyphs and sprites; the media bucket for direct browser uploads
-  ["connect-src 'self' https://tiles.openfreemap.org", media?.origin, isDev && "ws:"].filter(Boolean).join(" "),
+  // Map tiles, glyphs and sprites; media (360° textures) and the S3 upload endpoint
+  ["connect-src 'self' https://tiles.openfreemap.org", media?.origin, upload, isDev && "ws:"].filter(Boolean).join(" "),
   "worker-src 'self' blob:",
   "media-src 'self'",
   "object-src 'none'",
@@ -50,6 +68,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   images: {
+    // Only ever true for a localhost media origin (LocalStack); never on AWS
+    dangerouslyAllowLocalIP: mediaIsLocal,
     remotePatterns: [
       // Unsplash seed photos carry sizing params (?w=…), so query strings are allowed for this host only
       { protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-**" },
