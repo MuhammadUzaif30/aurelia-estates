@@ -20,7 +20,7 @@ const jost = Jost({ variable: "--font-jost", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Aurelia Estates — Extraordinary homes", template: "%s · Aurelia Estates" },
-  description: "Villas, penthouses and residences curated by Aurelia Estates.",
+  description: "Villas, penthouses and residences in Islamabad, curated by Aurelia Estates.",
 };
 
 export const viewport: Viewport = {

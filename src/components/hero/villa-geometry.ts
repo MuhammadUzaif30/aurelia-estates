@@ -31,16 +31,6 @@ export const CLOSED_Y_PERCENT = (CLOSED_OFFSET / UPPER.height) * 100;
 export const ZOOM_ORIGIN = `${(1385 / IMG.w) * 100}% ${(733 / IMG.h) * 100}%`;
 export const ZOOM_MAX = 1.06;
 
-export type RoomLabel = { name: string; x: number; y: number; dir: "up" | "down" };
-
-/** Anchor points sit on each room in the fully lifted position. */
-export const LABELS: RoomLabel[] = [
-  { name: "Bedrooms", x: 1440, y: 590, dir: "up" },
-  { name: "Living Room", x: 770, y: 1040, dir: "down" },
-  { name: "Kitchen", x: 1275, y: 1035, dir: "up" },
-  { name: "Garage", x: 1940, y: 1035, dir: "up" },
-];
-
 export const SRC = {
   bg: { srcSet: "/hero/villa-bg-1344.webp 1344w, /hero/villa-bg-2688.webp 2688w", fallback: "/hero/villa-bg-2688.webp" },
   upper: { srcSet: "/hero/villa-upper-840.webp 840w, /hero/villa-upper-1679.webp 1679w", fallback: "/hero/villa-upper-1679.webp" },

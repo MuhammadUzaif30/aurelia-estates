@@ -419,23 +419,6 @@ html.lenis body {
   top: min(calc(var(--y) + var(--w) * 0.465 + max(var(--gap), 0px) * 0.07), calc(100cqh - 5.5rem));
   transform: translateY(-50%);
 }
-.villa-label-line {
-  height: clamp(14px, 3.2cqh, 34px);
-}
-.villa-label-chip-up {
-  bottom: calc(clamp(14px, 3.2cqh, 34px) + 8px);
-}
-.villa-label-chip-down {
-  top: calc(clamp(14px, 3.2cqh, 34px) + 8px);
-}
-/* Before the timeline takes over, labels wait hidden (reduced motion shows them) */
-.villa-label [data-dot],
-.villa-label [data-chip] {
-  visibility: hidden;
-}
-.villa-label [data-line] {
-  transform: scaleY(0);
-}
 .villa-scroll-line {
   transform-origin: left;
   animation: villa-scroll 2.4s var(--ease-in-out-quint) infinite;
@@ -469,13 +452,6 @@ html.lenis body {
     --box-top: 0.11440;
   }
   .villa-upper {
-    transform: none;
-  }
-  .villa-label [data-dot],
-  .villa-label [data-chip] {
-    visibility: visible;
-  }
-  .villa-label [data-line] {
     transform: none;
   }
 }
