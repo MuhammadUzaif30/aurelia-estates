@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import { AgentPortrait } from "@/components/agent/agent-portrait";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -172,7 +172,7 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
               className="mt-6 flex items-center gap-4 rounded-2xl border border-border p-5 transition-colors hover:border-brand/40"
             >
               <div className="relative size-14 shrink-0 overflow-hidden rounded-full">
-                <Image src={p.agent.photoUrl} alt={p.agent.name} fill sizes="56px" className="object-cover" />
+                <AgentPortrait name={p.agent.name} photoUrl={p.agent.photoUrl} sizes="56px" monogramClassName="text-xl" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{p.agent.name}</p>
