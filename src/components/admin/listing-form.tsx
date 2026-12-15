@@ -252,7 +252,9 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
           <input {...controlProps("videoUrl", fe.videoUrl)} defaultValue={v.videoUrl} inputMode="url" />
         </Field>
         <p className="text-sm text-subtle sm:col-span-2">
-          {v.id ? `${v.imageCount} photo${v.imageCount === 1 ? "" : "s"}.` : "Save the draft first to add photos."}
+          {v.id
+            ? `${v.imageCount} photo${v.imageCount === 1 ? "" : "s"}. Photos and the 360° photo are managed below the form.`
+            : "Save the draft first to add photos."}
         </p>
       </Fieldset>
 
