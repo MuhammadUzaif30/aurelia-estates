@@ -1,0 +1,72 @@
+import { z } from "zod";
+
+// Pure schema so it can be unit-tested; src/lib/env.ts applies it to process.env.
+
+const DEV_SECRET = "local-dev-session-secret-not-for-production";
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .transform((v) => v || undefined)
+  .pipe(z.url().optional())
+  .optional();
+
+const optionalEmail = z
+  .string()
+  .trim()
+  .transform((v) => v || undefined)
+  .pipe(z.email().optional())
+  .optional();
+
+const base = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  /** Public origin, used for sitemap.xml and robots.txt. */
+  SITE_URL: z
+    .url()
+    .default("http://localhost:3000")
+    .transform((u) => u.replace(/\/+$/, "")),
+  SESSION_SECRET: z.string().optional(),
+  IP_HASH_SALT: z.string().optional(),
+  /** Number of trusted reverse proxies in front of the app (e.g. 1 behind an ALB). 0 ignores X-Forwarded-For. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  AWS_REGION: z.string().default("me-central-1"),
+  /** Set only for LocalStack (http://localhost:4566); unset on AWS. */
+  AWS_ENDPOINT_URL: optionalUrl,
+  S3_BUCKET: z.string().default("aurelia-media"),
+  /** Public base URL for uploaded media: LocalStack bucket URL locally, the CloudFront URL on AWS. */
+  S3_PUBLIC_URL: optionalUrl,
+  SES_FROM: z.string().default("Aurelia Estates <no-reply@aurelia.local>"),
+  ENQUIRY_NOTIFY_EMAIL: optionalEmail,
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+export type Env = Omit<z.infer<typeof base>, "SESSION_SECRET" | "IP_HASH_SALT"> & {
+  SESSION_SECRET: string;
+  IP_HASH_SALT: string;
+};
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const parsed = base.safeParse(source);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`);
+    throw new Error(`Invalid environment:\n${lines.join("\n")}`);
+  }
+  const e = parsed.data;
+  const prod = e.NODE_ENV === "production";
+
+  const problems: string[] = [];
+  if (prod && (!e.SESSION_SECRET || e.SESSION_SECRET.length < 32)) {
+    problems.push("  SESSION_SECRET: required in production, at least 32 characters");
+  }
+  if (prod && (!e.IP_HASH_SALT || e.IP_HASH_SALT.length < 16)) {
+    problems.push("  IP_HASH_SALT: required in production, at least 16 characters");
+  }
+  if (problems.length) throw new Error(`Invalid environment:\n${problems.join("\n")}`);
+
+  return {
+    ...e,
+    SESSION_SECRET: e.SESSION_SECRET || DEV_SECRET,
+    IP_HASH_SALT: e.IP_HASH_SALT || "local-dev-salt",
+  };
+}

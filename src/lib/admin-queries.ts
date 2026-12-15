@@ -1,0 +1,57 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+
+// Admin reads: uncached on purpose (admins must see their own writes, drafts included).
+// Callers must have passed requireAdmin() first.
+
+export async function getDashboard() {
+  const [published, drafts, newEnquiries, recentEnquiries] = await Promise.all([
+    prisma.property.count({ where: { published: true } }),
+    prisma.property.count({ where: { published: false } }),
+    prisma.enquiry.count({ where: { status: "NEW" } }),
+    prisma.enquiry.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, name: true, status: true, createdAt: true, property: { select: { title: true } } },
+    }),
+  ]);
+  return { published, drafts, newEnquiries, recentEnquiries };
+}
+
+export async function getAdminListings() {
+  return prisma.property.findMany({
+    orderBy: [{ published: "asc" }, { updatedAt: "desc" }],
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      area: true,
+      city: true,
+      priceCents: true,
+      currency: true,
+      purpose: true,
+      status: true,
+      featured: true,
+      published: true,
+      updatedAt: true,
+      _count: { select: { images: true } },
+    },
+  });
+}
+
+export async function getListingForEdit(id: string) {
+  return prisma.property.findUnique({
+    where: { id },
+    include: {
+      images: { orderBy: { position: "asc" }, select: { id: true, url: true, alt: true } },
+    },
+  });
+}
+
+export async function getListingFormOptions() {
+  const [agents, areas] = await Promise.all([
+    prisma.agent.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true } }),
+    prisma.property.findMany({ distinct: ["area"], select: { area: true }, orderBy: { area: "asc" } }),
+  ]);
+  return { agents, areas: areas.map((a) => a.area).filter(Boolean) };
+}
