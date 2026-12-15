@@ -12,6 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
+    "admin:bootstrap": "tsx scripts/admin-bootstrap.ts",
     "postinstall": "prisma generate && node scripts/copy-maplibre-worker.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
