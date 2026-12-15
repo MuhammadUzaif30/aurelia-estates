@@ -26,6 +26,22 @@ export function syncThemeColor(theme: Theme = read()) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
 }
 
+// Work to finish before a theme switch is shown (e.g. decoding the hero's
+// images for the new theme), so the cross-fade never lands on a blank frame.
+type ThemePrepare = (theme: Theme) => Promise<unknown>;
+const preparers = new Set<ThemePrepare>();
+
+/** Registers work to await before a theme switch is painted. Returns an unregister function. */
+export function onThemePrepare(fn: ThemePrepare) {
+  preparers.add(fn);
+  return () => {
+    preparers.delete(fn);
+  };
+}
+
+/** Longest a theme switch waits on preparers before it is shown anyway. */
+const PREPARE_TIMEOUT = 400;
+
 export function setTheme(next: Theme) {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -39,6 +55,15 @@ export function setTheme(next: Theme) {
   };
   // Cross-fade the whole page between palettes where supported
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!calm && document.startViewTransition) document.startViewTransition(apply);
-  else apply();
+  const prepare = () =>
+    Promise.race([
+      Promise.all([...preparers].map((fn) => fn(next).catch(() => undefined))),
+      new Promise((resolve) => setTimeout(resolve, PREPARE_TIMEOUT)),
+    ]);
+  if (!calm && document.startViewTransition) {
+    document.startViewTransition(async () => {
+      apply();
+      await prepare();
+    });
+  } else apply();
 }

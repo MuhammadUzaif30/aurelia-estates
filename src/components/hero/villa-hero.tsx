@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { setHeroSearchHidden } from "@/lib/hero-search";
 import { usePreloaded } from "@/components/motion/preloader";
+import { onThemePrepare, useTheme } from "@/lib/use-theme";
+import type { Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import {
   BLANK_IMG,
@@ -15,6 +17,7 @@ import {
   LABELS,
   SIZES,
   SRC,
+  SRC_NIGHT,
   UPPER_STYLE,
   ZOOM_MAX,
   ZOOM_ORIGIN,
@@ -32,27 +35,31 @@ import {
  *
  * Shown only on wide, landscape screens (HERO_WIDE); elsewhere PhotoHero takes
  * its place, and this one neither animates nor downloads its layers.
+ *
+ * Each layer holds a day render and a night render (Noir theme) stacked in the
+ * same box; CSS shows the set matching <html data-theme>. The night set is
+ * fetched on the client: at once in Noir, otherwise after the day set is ready,
+ * so a theme switch is instant. Both sets share every animation.
  */
 export function VillaHero({ heading, search }: { heading: ReactNode; search: ReactNode }) {
   const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const preloaded = usePreloaded();
+  const theme = useTheme();
+  const nightFirst = theme === "noir";
+  const loadNight = nightFirst || ready;
 
-  // Decode every layer before anything moves, so the floor never pops in mid-lift.
-  // Waits until the screen is wide (until then the <picture>s hold a blank pixel).
+  // Decode the active theme's layers before anything moves, so the floor never
+  // pops in mid-lift. Waits until the screen is wide (until then the <picture>s
+  // hold a blank pixel).
   useEffect(() => {
     const wide = window.matchMedia(HERO_WIDE);
     let alive = true;
-    const decoded = (img: HTMLImageElement) =>
-      (img.complete && img.currentSrc && !img.currentSrc.startsWith("data:")
-        ? img.decode()
-        : new Promise((resolve) => img.addEventListener("load", resolve, { once: true })).then(() => img.decode())
-      ).catch(() => undefined);
     const check = () => {
       if (!wide.matches) return;
-      const imgs = Array.from(stage.current?.querySelectorAll("img") ?? []);
-      Promise.all(imgs.map(decoded)).then(() => alive && setReady(true));
+      const active = (document.documentElement.dataset.theme === "noir" ? "night" : "day") satisfies LayerSet;
+      decodeSet(stage.current, active).then(() => alive && setReady(true));
     };
     check();
     wide.addEventListener("change", check);
@@ -61,6 +68,15 @@ export function VillaHero({ heading, search }: { heading: ReactNode; search: Rea
       wide.removeEventListener("change", check);
     };
   }, []);
+
+  // On a theme switch, hold the cross-fade until the new set is decoded
+  useEffect(
+    () =>
+      onThemePrepare((next: Theme) =>
+        window.matchMedia(HERO_WIDE).matches ? decodeSet(stage.current, next === "noir" ? "night" : "day") : Promise.resolve(),
+      ),
+    [],
+  );
 
   // Tell the header when this search bar has gone, so it can take over.
   // Animated: once the intro fade (0–20% of the pin) is mostly done.
@@ -158,54 +174,46 @@ export function VillaHero({ heading, search }: { heading: ReactNode; search: Rea
           <div className="villa-ext-sky" aria-hidden />
           <div className="villa-ext-ground" aria-hidden />
 
-          <picture>
-            <source media={HERO_NARROW} srcSet={BLANK_IMG} />
-            <img
-              className="villa-bg absolute inset-0 size-full"
-              src={SRC.bg.fallback}
-              srcSet={SRC.bg.srcSet}
-              sizes={SIZES.bg}
-              width={IMG.w}
-              height={IMG.h}
-              alt=""
-              fetchPriority="high"
-              decoding="async"
-              draggable={false}
-            />
-          </picture>
-          <picture>
-            <source media={HERO_NARROW} srcSet={BLANK_IMG} />
-            <img
-              data-upper
-              className="villa-upper absolute"
-              style={
-                {
-                  ...UPPER_STYLE,
-                  "--closed": `${CLOSED_Y_PERCENT}%`,
-                } as CSSProperties
-              }
-              src={SRC.upper.fallback}
-              srcSet={SRC.upper.srcSet}
+          <Layer
+            set="day"
+            src={SRC.bg}
+            sizes={SIZES.bg}
+            className="villa-bg absolute inset-0 size-full"
+            fetchPriority="high"
+          />
+          <Layer
+            set="night"
+            src={loadNight ? SRC_NIGHT.bg : undefined}
+            sizes={SIZES.bg}
+            className="villa-bg absolute inset-0 size-full"
+            fetchPriority={nightFirst ? "high" : "low"}
+          />
+
+          <div
+            data-upper
+            className="villa-upper absolute"
+            style={{ ...UPPER_STYLE, "--closed": `${CLOSED_Y_PERCENT}%` } as CSSProperties}
+          >
+            <Layer set="day" src={SRC.upper} sizes={SIZES.upper} className="absolute inset-0 size-full" fetchPriority="high" />
+            <Layer
+              set="night"
+              src={loadNight ? SRC_NIGHT.upper : undefined}
               sizes={SIZES.upper}
-              alt=""
-              fetchPriority="high"
-              decoding="async"
-              draggable={false}
+              className="absolute inset-0 size-full"
+              fetchPriority={nightFirst ? "high" : "low"}
             />
-          </picture>
-          <picture>
-            <source media={HERO_NARROW} srcSet={BLANK_IMG} />
-            <img
-              className="absolute"
-              style={GROUND_STYLE}
-              src={SRC.ground.fallback}
-              srcSet={SRC.ground.srcSet}
+          </div>
+
+          <div className="absolute" style={GROUND_STYLE}>
+            <Layer set="day" src={SRC.ground} sizes={SIZES.ground} className="absolute inset-0 size-full" />
+            <Layer
+              set="night"
+              src={loadNight ? SRC_NIGHT.ground : undefined}
               sizes={SIZES.ground}
-              alt=""
-              decoding="async"
-              draggable={false}
+              className="absolute inset-0 size-full"
+              fetchPriority={nightFirst ? "auto" : "low"}
             />
-          </picture>
+          </div>
 
           {LABELS.map((l) => (
             <Label key={l.name} {...l} />
@@ -242,6 +250,53 @@ export function VillaHero({ heading, search }: { heading: ReactNode; search: Rea
         </div>
       </div>
     </section>
+  );
+}
+
+type LayerSet = "day" | "night";
+
+/** Resolves once every image of one set in the stage has loaded and decoded (errors count as done). */
+function decodeSet(stage: HTMLElement | null, set: LayerSet) {
+  const imgs = Array.from(stage?.querySelectorAll<HTMLImageElement>(`img[data-set="${set}"]`) ?? []);
+  const decoded = (img: HTMLImageElement) =>
+    (img.complete && img.currentSrc && !img.currentSrc.startsWith("data:")
+      ? img.decode()
+      : new Promise((resolve) => img.addEventListener("load", resolve, { once: true })).then(() => img.decode())
+    ).catch(() => undefined);
+  return Promise.all(imgs.map(decoded));
+}
+
+/** One render of one layer. With no src yet, the <img> waits empty (the night set loads on the client). */
+function Layer({
+  set,
+  src,
+  sizes,
+  className,
+  fetchPriority,
+}: {
+  set: LayerSet;
+  src?: { srcSet: string; fallback: string };
+  sizes: string;
+  className: string;
+  fetchPriority?: "high" | "low" | "auto";
+}) {
+  return (
+    <picture>
+      <source media={HERO_NARROW} srcSet={BLANK_IMG} />
+      <img
+        data-set={set}
+        className={cn(className, set === "day" ? "villa-day" : "villa-night")}
+        src={src?.fallback}
+        srcSet={src?.srcSet}
+        sizes={sizes}
+        width={IMG.w}
+        height={IMG.h}
+        alt=""
+        fetchPriority={fetchPriority}
+        decoding="async"
+        draggable={false}
+      />
+    </picture>
   );
 }
 

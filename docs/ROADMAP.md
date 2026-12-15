@@ -39,7 +39,8 @@ _Last updated: 2026-12-15_
 
 ### Design pass (branch `redesign/villa-hero-themes`)
 - **Hero, wide landscape screens:** the villa-lift hero. It uses two aligned renders; scrolling pins the hero for about 3 screens while the upper floor lifts off and room labels appear. Built by `scripts/build-hero-assets.mjs` → `public/hero/`; geometry is in `src/components/hero/villa-geometry.ts`.
-- **Hero, phones and portrait tablets:** `PhotoHero`, a single full-screen photo. Which hero shows is decided by `HERO_WIDE` (in villa-geometry.ts) and mirrored by `.hero-wide` / `.hero-narrow` in `globals.css`.
+- **Night hero (Noir theme):** the same three layers built from night renders (`node scripts/build-hero-assets.mjs <bg> <lifted> night` → `villa-*-night-*.webp`). CSS picks the set by `data-theme`; the night set loads on the client (at once in Noir, after the hero is ready in Limestone), and `setTheme` waits up to 400 ms for the new set to decode (`onThemePrepare` in `src/lib/use-theme.ts`) so the cross-fade never shows a blank frame.
+- **Hero, phones and portrait tablets:** `PhotoHero`, a single full-screen dusk photo, the same in both themes. Which hero shows is decided by `HERO_WIDE` (in villa-geometry.ts) and mirrored by `.hero-wide` / `.hero-narrow` in `globals.css`.
 - The hero search hands over to a header search once it scrolls away (`src/lib/hero-search.ts`).
 - **Themes:** Limestone (light, the default) and Noir (the original dark).
   - Header toggle plus a switch in the mobile menu. The visitor's choice is saved in localStorage and applied before first paint.
