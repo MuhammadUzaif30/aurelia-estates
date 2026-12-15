@@ -3,11 +3,14 @@
 import { useActionState } from "react";
 import { login, type LoginState } from "@/app/admin/actions/auth";
 import { controlClass, primaryButton } from "@/components/admin/fields";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
+  const hydrated = useHydrated();
   return (
-    <form action={action} className="space-y-5" noValidate>
+    // Works without JS too (progressive enhancement); data-hydrated lets tests wait for React
+    <form action={action} className="space-y-5" noValidate data-hydrated={hydrated || undefined}>
       <div className="space-y-1.5">
         <label htmlFor="email" className="field-label">
           Email

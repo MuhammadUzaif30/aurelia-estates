@@ -5,6 +5,8 @@ import { Badge } from "@/components/admin/fields";
 import { DeleteListingButton } from "@/components/admin/delete-listing-button";
 import { ListingForm, type ListingFormValues } from "@/components/admin/listing-form";
 import { PageHeader } from "@/components/admin/page-header";
+import { PhotoManager } from "@/components/admin/photo-manager";
+import { TourManager } from "@/components/admin/tour-manager";
 import { getListingForEdit, getListingFormOptions } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
 import { fromMarla } from "@/lib/listing-schema";
@@ -70,6 +72,18 @@ export default async function EditListingPage({ params, searchParams }: PageProp
         </p>
       )}
       <ListingForm options={options} values={values} />
+      <section aria-labelledby="photos-heading" className="mt-14 border-t border-contrast/10 pt-6">
+        <h2 id="photos-heading" className="mb-5 font-display text-2xl">
+          Photos
+        </h2>
+        <PhotoManager propertyId={p.id} photos={p.images} />
+      </section>
+      <section aria-labelledby="tour-heading" className="mt-14 border-t border-contrast/10 pt-6">
+        <h2 id="tour-heading" className="mb-5 font-display text-2xl">
+          360° tour
+        </h2>
+        <TourManager propertyId={p.id} tourUrl={p.tourUrl} publicPath={p.published ? `/properties/${p.slug}` : undefined} />
+      </section>
       <div className="mt-16 border-t border-contrast/10 pt-6">
         <DeleteListingButton id={p.id} title={p.title} />
       </div>

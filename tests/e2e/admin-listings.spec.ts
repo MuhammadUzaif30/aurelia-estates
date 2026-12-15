@@ -1,36 +1,21 @@
 import { expect, test } from "@playwright/test";
-import { db, expectNotFound, formAlert, signInAsAdmin, uid } from "./helpers";
+import { createDraft, db, expectNotFound, fixtureFile, formAlert, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-const PHOTO = "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2000&q=80";
-
-test.afterAll(async () => {
-  await db.end();
-});
+// Needs LocalStack (npm run aws:up) as well as the seeded database.
 
 test("a new listing is a draft until it has a photo and is published", async ({ page }) => {
   const title = `E2E Villa ${uid()}`;
   await signInAsAdmin(page);
 
-  // Create a draft with Pakistan-specific fields
+  // Live previews for the Pakistan-specific fields
   await page.goto("/admin/listings/new");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Description").fill("A test villa created by the end-to-end suite.");
-  await page.getByLabel("Type").selectOption("VILLA");
   await page.getByLabel("Price (PKR)").fill("8,50,00,000");
   await expect(page.getByText("PKR 8.5 Crore")).toBeVisible();
   await page.getByLabel("Plot size: kanal").fill("1");
   await page.getByLabel("Plot size: marla").fill("10");
   await expect(page.getByText("1 Kanal 10 Marla")).toBeVisible();
-  await page.getByLabel("Covered area (sq ft)").fill("6500");
-  await page.getByLabel("Street address").fill("House 1, Street 1");
-  await page.getByLabel("Sector or society").fill("F-6");
-  await page.getByLabel("Latitude").fill("33.7290");
-  await page.getByLabel("Longitude").fill("73.0753");
-  await page.getByRole("button", { name: "Save draft" }).click();
 
-  await expect(page).toHaveURL(/\/admin\/listings\/[a-z0-9]+\?created=1$/);
-  const id = page.url().match(/listings\/([a-z0-9]+)/)![1];
-  const slug = (await page.getByLabel("Web address").inputValue()).trim();
+  const { id, slug } = await createDraft(page, title);
 
   try {
     // Drafts are invisible on the public site
@@ -44,15 +29,7 @@ test("a new listing is a draft until it has a photo and is published", async ({ 
     await page.getByRole("button", { name: "Save and publish" }).click();
     await expect(formAlert(page)).toContainText("Add at least one photo");
 
-    // Photo uploads arrive in phase 5b; insert one directly for now
-    await db.query(`INSERT INTO "PropertyImage" (id, "propertyId", url, alt, position) VALUES ($1, $2, $3, $4, 0)`, [
-      `e2e${uid()}`,
-      id,
-      PHOTO,
-      `${title} photo`,
-    ]);
-
-    await page.reload();
+    await uploadPhotos(page, [await fixtureFile(`cover-${uid()}.jpg`, { width: 1600, height: 1000 })]);
     await page.getByRole("button", { name: "Save and publish" }).click();
     await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
     const { rows } = await db.query(`SELECT published, "publishedAt" FROM "Property" WHERE id = $1`, [id]);
@@ -66,23 +43,23 @@ test("a new listing is a draft until it has a photo and is published", async ({ 
     await expect(page.getByText("PKR 8.5 Crore").first()).toBeVisible();
     await expect(page.getByText("1 Kanal 10 Marla").first()).toBeVisible();
 
-    // Unpublishing takes it down again
+    // Unpublishing takes it down again and keeps the first publish date
     await page.goto(`/admin/listings/${id}`);
     await page.getByRole("button", { name: "Unpublish" }).click();
     await expect(page.getByText("Unpublished. The listing is now a draft.")).toBeVisible();
     await expectNotFound(page, `/properties/${slug}`);
-    // Unpublishing keeps the record of when it first went live
     const after = await db.query(`SELECT published, "publishedAt" FROM "Property" WHERE id = $1`, [id]);
     expect(after.rows[0].published).toBe(false);
     expect((after.rows[0].publishedAt as Date).getTime()).toBe(firstPublishedAt.getTime());
 
-    // Delete through the UI
+    // Deleting the listing also deletes its stored photos
+    expect(await listKeys(`listings/${id}/`)).toHaveLength(1);
     await page.goto(`/admin/listings/${id}`);
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Delete listing" }).click();
     await expect(page).toHaveURL(/\/admin\/listings\?deleted=1$/);
-    // Hidden copies of earlier pages stay in the DOM (cacheComponents keeps them in <Activity>)
     await expect(page.getByText(title).filter({ visible: true })).toHaveCount(0);
+    expect(await listKeys(`listings/${id}/`)).toEqual([]);
   } finally {
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
@@ -96,4 +73,9 @@ test("validation errors keep the typed values", async ({ page }) => {
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("At least 3 characters")).toBeVisible();
   await expect(page.getByLabel("Description")).toHaveValue("Kept after a failed save");
+});
+
+test("the seeded sample tour is still labelled as a sample", async ({ page }) => {
+  await page.goto("/properties/the-meridian-penthouse");
+  await expect(page.getByRole("button", { name: /Step inside in 360/ })).toContainText("sample tour");
 });
