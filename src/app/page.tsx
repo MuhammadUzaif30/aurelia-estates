@@ -6,7 +6,7 @@ import { PhotoHero } from "@/components/hero/photo-hero";
 import { VillaHero } from "@/components/hero/villa-hero";
 import { FeaturedIndex } from "@/components/home/featured-index";
 import { Counter, Reveal, Scramble, SplitReveal } from "@/components/motion/reveal";
-import { formatPrice } from "@/lib/format";
+import { pkrParts } from "@/lib/format";
 import { getFeaturedProperties, getStats, getTestimonials } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 
@@ -17,11 +17,12 @@ export default async function Home() {
     getTestimonials(),
   ]);
   const cards = featured.map(toCardView);
+  const portfolio = pkrParts(stats.portfolioValue);
 
   const heroHeading = (
     <>
       <p className="eyebrow text-contrast/85!">
-        <Scramble text="Aurelia Estates · Dubai" delay={0.2} />
+        <Scramble text="Aurelia Estates · Islamabad" delay={0.2} />
       </p>
       <SplitReveal as="h1" immediate by="words" className="villa-title mt-3 leading-[1.05] text-contrast">
         Extraordinary{" "}
@@ -52,7 +53,7 @@ export default async function Home() {
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
         <input
           name="q"
-          placeholder="Palm Jumeirah, villa…"
+          placeholder="E-7, F-6, villa…"
           aria-label="Search"
           className="h-10 w-full rounded-full bg-transparent pr-3 pl-9 text-sm outline-none placeholder:text-subtle/80 sm:h-11"
         />
@@ -123,14 +124,17 @@ export default async function Home() {
             <Scramble text="In numbers" />
           </p>
           <Reveal as="dl" stagger={0.12} className="mt-10 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
-            {[
-              ["Homes on the market", String(stats.listings).padStart(2, "0")],
-              ["Value under representation", formatPrice(stats.portfolioValue)],
-              ["Neighbourhoods covered", String(stats.neighbourhoods).padStart(2, "0")],
-            ].map(([label, value]) => (
+            {(
+              [
+                ["Homes on the market", String(stats.listings).padStart(2, "0"), ""],
+                ["Value under representation", portfolio.value, `PKR ${portfolio.unit}`],
+                ["Neighbourhoods covered", String(stats.neighbourhoods).padStart(2, "0"), ""],
+              ] as const
+            ).map(([label, value, unit]) => (
               <div key={label} className="bg-background p-10">
-                <dd className="font-display text-display-lg leading-none text-brand">
+                <dd className="font-display text-display-lg leading-none whitespace-nowrap text-brand">
                   <Counter value={value} />
+                  {unit && <span className="ml-3 align-baseline font-sans text-base tracking-wide text-subtle">{unit}</span>}
                 </dd>
                 <dt className="mt-4 text-sm text-subtle">{label}</dt>
               </div>

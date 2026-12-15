@@ -53,11 +53,12 @@ model Property {
 
   // Price stored in the smallest currency unit to avoid float errors
   priceCents  BigInt
-  currency    String         @default("USD")
+  currency    String         @default("PKR")
 
   bedrooms    Int            @default(0)
   bathrooms   Int            @default(0)
-  areaSqft    Int
+  areaSqft    Int // covered area
+  landMarla   Int? // plot size in marla (20 marla = 1 kanal); null for apartments and offices
   yearBuilt   Int?
   parking     Int            @default(0)
   amenities   String[]

@@ -17,7 +17,7 @@ const BUILDING_COLORS: Record<Theme, [string, string, string]> = {
 };
 
 type Pin = Pick<PropertyCardView, "slug" | "title" | "price" | "latitude" | "longitude"> &
-  Partial<Pick<PropertyCardView, "image" | "location">>;
+  Partial<Pick<PropertyCardView, "image" | "location" | "shortPrice">>;
 
 /** Real 3D buildings extruded from OpenMapTiles height data, lit in brand colours. */
 function addBuildings(map: MapLibreMap, theme: Theme) {
@@ -98,7 +98,7 @@ export function PropertyMap({
       map = new Map({
         container: el,
         style: styleUrl(themeRef.current),
-        center: variant === "detail" && first ? [first.longitude, first.latitude] : [55.2, 25.13],
+        center: variant === "detail" && first ? [first.longitude, first.latitude] : [73.09, 33.65],
         zoom: variant === "detail" ? 10.5 : 10,
         pitch: 0,
         attributionControl: { compact: true },
@@ -147,7 +147,7 @@ export function PropertyMap({
       const bounds = new LngLatBounds();
       const popup = new Popup({ closeButton: false, offset: 18, className: "map-card", maxWidth: "260px" });
       for (const p of properties) {
-        const pin = pinElement(p.price, false);
+        const pin = pinElement(p.shortPrice ?? p.price, false);
         pin.setAttribute("aria-label", `${p.title}, ${p.price}`);
         pin.addEventListener("click", (e) => {
           e.stopPropagation();

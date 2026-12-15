@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { getStats } from "@/lib/queries";
-import { formatPrice } from "@/lib/format";
+import { pkrParts } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "About",
@@ -17,6 +17,7 @@ const VALUES = [
 
 export default async function AboutPage() {
   const stats = await getStats();
+  const portfolio = pkrParts(stats.portfolioValue);
 
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
@@ -49,14 +50,19 @@ export default async function AboutPage() {
       </section>
 
       <dl className="mt-24 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
-        {[
-          ["Homes listed", String(stats.listings).padStart(2, "0")],
-          ["Portfolio value", formatPrice(stats.portfolioValue)],
-          ["Neighbourhoods", String(stats.neighbourhoods).padStart(2, "0")],
-        ].map(([label, value]) => (
+        {(
+          [
+            ["Homes listed", String(stats.listings).padStart(2, "0"), ""],
+            ["Portfolio value", portfolio.value, `PKR ${portfolio.unit}`],
+            ["Neighbourhoods", String(stats.neighbourhoods).padStart(2, "0"), ""],
+          ] as const
+        ).map(([label, value, unit]) => (
           <div key={label} className="bg-background p-10">
             <dt className="meta-label">{label}</dt>
-            <dd className="mt-4 font-display text-display-md leading-none">{value}</dd>
+            <dd className="mt-4 font-display text-display-md leading-none whitespace-nowrap">
+              {value}
+              {unit && <span className="ml-3 align-baseline font-sans text-base tracking-wide text-subtle">{unit}</span>}
+            </dd>
           </div>
         ))}
       </dl>

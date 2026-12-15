@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Bath, BedDouble, CalendarDays, Car, Check, Maximize, Phone } from "lucide-react";
+import { ArrowLeft, Bath, BedDouble, CalendarDays, Car, Check, LandPlot, Maximize, Phone } from "lucide-react";
 import { Gallery } from "@/components/property/gallery";
 import { EnquiryForm } from "@/components/property/enquiry-form";
 import { FavoriteButton } from "@/components/property/favorite-button";
@@ -13,7 +13,8 @@ import { PropertyMap } from "@/components/properties/property-map";
 import { FloorPlan } from "@/components/property/floor-plan";
 import { VirtualTour } from "@/components/property/virtual-tour";
 import { Reveal, SplitReveal } from "@/components/motion/reveal";
-import { formatArea, formatPrice, propertyTypeLabel } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
 import { getPropertyBySlug, getPropertySlugs, getSimilarProperties } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 
@@ -56,10 +57,17 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
   const specs = [
     p.bedrooms > 0 && { icon: BedDouble, label: "Bedrooms", value: p.bedrooms },
     { icon: Bath, label: "Bathrooms", value: p.bathrooms },
-    { icon: Maximize, label: "Interior", value: formatArea(p.areaSqft) },
+    p.landMarla && {
+      icon: LandPlot,
+      label: "Plot",
+      value: formatLand(p.landMarla),
+      // Marla count and sq ft equivalent, for buyers who think in either
+      note: `${p.landMarla} Marla · ${formatLandSqft(p.landMarla)}`,
+    },
+    { icon: Maximize, label: "Covered area", value: formatArea(p.areaSqft) },
     p.parking > 0 && { icon: Car, label: "Parking", value: p.parking },
     p.yearBuilt && { icon: CalendarDays, label: "Built", value: p.yearBuilt },
-  ].filter(Boolean) as { icon: typeof Bath; label: string; value: string | number }[];
+  ].filter(Boolean) as { icon: typeof Bath; label: string; value: string | number; note?: string }[];
 
   return (
     <>
@@ -88,13 +96,19 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
 
       <div className="mt-16 grid gap-16 lg:grid-cols-[1fr_22rem] lg:gap-12 xl:grid-cols-[1fr_26rem] xl:gap-16">
         <div>
-          {/* As many equal columns as there are specs (4 or 5), so no empty cell */}
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
-            {specs.map(({ icon: Icon, label, value }) => (
+          {/* 4 or 5 specs: one row of equal columns. 6 (houses with a plot size): two rows of three. No empty cell either way. */}
+          <dl
+            className={cn(
+              "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border",
+              specs.length > 5 ? "sm:grid-cols-3" : "sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none",
+            )}
+          >
+            {specs.map(({ icon: Icon, label, value, note }) => (
               <div key={label} className="bg-background p-5">
                 <Icon className="size-5 text-brand" />
                 <dt className="meta-label mt-4">{label}</dt>
-                <dd className="mt-1 font-display text-2xl">{value}</dd>
+                <dd className="mt-1 font-display text-2xl whitespace-nowrap">{value}</dd>
+                {note && <dd className="mt-1 text-xs text-subtle tabular-nums">{note}</dd>}
               </div>
             ))}
           </dl>
@@ -115,7 +129,7 @@ async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, 
           <section className="mt-16">
             <p className="eyebrow">Floor plan</p>
             <div className="mt-6 rounded-xl border border-border p-6 md:p-8">
-              <FloorPlan bedrooms={p.bedrooms} bathrooms={p.bathrooms} areaSqft={p.areaSqft} commercial={p.type === "COMMERCIAL"} />
+              <FloorPlan type={p.type} bedrooms={p.bedrooms} areaSqft={p.areaSqft} />
             </div>
           </section>
 

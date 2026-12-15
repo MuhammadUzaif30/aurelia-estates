@@ -15,14 +15,16 @@ const TYPES = [
   ["COMMERCIAL", "Commercial"],
 ] as const;
 
+// Price steps in whole PKR (rentals sit at the low end, sales above)
 const PRICES = [
-  [20_000, "$20K"],
-  [100_000, "$100K"],
-  [1_000_000, "$1M"],
-  [3_000_000, "$3M"],
-  [5_000_000, "$5M"],
-  [10_000_000, "$10M"],
-  [20_000_000, "$20M"],
+  [100_000, "1 Lakh"],
+  [500_000, "5 Lakh"],
+  [10_000_000, "1 Crore"],
+  [50_000_000, "5 Crore"],
+  [100_000_000, "10 Crore"],
+  [250_000_000, "25 Crore"],
+  [500_000_000, "50 Crore"],
+  [1_000_000_000, "100 Crore"],
 ] as const;
 
 function Select({
