@@ -270,7 +270,7 @@ const settings: Record<string, string> = {
 async function main() {
   // Fail before touching any data if the admin password is unsafe for this environment
   const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? "admin@aurelia.local").trim().toLowerCase();
-  const adminPassword = seedAdminPassword(process.env.NODE_ENV, process.env.SEED_ADMIN_PASSWORD);
+  const adminPassword = seedAdminPassword(process.env.NODE_ENV, process.env.SEED_ADMIN_PASSWORD, adminEmail);
 
   // Idempotent: wipe content tables, then insert fresh.
   await prisma.$transaction([
