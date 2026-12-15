@@ -105,3 +105,17 @@ export async function getEnquiry(id: string) {
     include: { property: { select: { id: true, title: true, slug: true, status: true, purpose: true, published: true } } },
   });
 }
+
+export async function getAdminAgents() {
+  return prisma.agent.findMany({
+    orderBy: [{ position: "asc" }, { name: "asc" }],
+    select: { id: true, slug: true, name: true, title: true, photoUrl: true, position: true, _count: { select: { properties: true } } },
+  });
+}
+
+export async function getAgentForEdit(id: string) {
+  return prisma.agent.findUnique({
+    where: { id },
+    include: { properties: { select: { id: true, title: true, published: true }, orderBy: { title: "asc" } } },
+  });
+}
