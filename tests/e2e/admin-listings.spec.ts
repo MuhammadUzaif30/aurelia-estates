@@ -74,3 +74,8 @@ test("validation errors keep the typed values", async ({ page }) => {
   await expect(page.getByText("At least 3 characters")).toBeVisible();
   await expect(page.getByLabel("Description")).toHaveValue("Kept after a failed save");
 });
+
+test("the seeded sample tour is still labelled as a sample", async ({ page }) => {
+  await page.goto("/properties/the-meridian-penthouse");
+  await expect(page.getByRole("button", { name: /Step inside in 360/ })).toContainText("sample tour");
+});

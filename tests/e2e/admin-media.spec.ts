@@ -134,9 +134,13 @@ test("a 2:1 panorama is accepted and the tour loads on the listing", async ({ pa
   expect(await listKeys(`tours/${listing.id}/`)).toHaveLength(1);
 
   await page.goto(`/properties/${listing.slug}`);
-  await page.getByRole("button", { name: /Step inside in 360/ }).click();
+  const tourButton = page.getByRole("button", { name: /Step inside in 360/ });
+  // An uploaded tour is of this home, so it is not labelled as a sample
+  await expect(tourButton).not.toContainText("sample");
+  await tourButton.click();
   const dialog = page.getByRole("dialog", { name: /360° tour/ });
   await expect(dialog.locator("canvas")).toBeVisible();
+  await expect(dialog.getByText("360° tour", { exact: true })).toBeVisible();
   await expect(dialog.locator(".animate-spin")).toHaveCount(0, { timeout: 20_000 });
   // Only media and CSP errors matter here. (The test's injected X-Forwarded-For header makes the
   // map's cross-origin tile fetch preflight, which the tile server rejects; real browsers don't send it.)

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Move3d, X } from "lucide-react";
 import { useLenis } from "@/components/motion/smooth-scroll";
+import { isSampleTour } from "@/lib/tours";
 
 const TourScene = dynamic(() => import("./tour-scene"), { ssr: false });
 
@@ -13,6 +14,8 @@ export function VirtualTour({ url, title }: { url: string; title: string }) {
   const [loaded, setLoaded] = useState(false);
   const lenis = useLenis();
   const onReady = useCallback(() => setLoaded(true), []);
+  // The bundled CC0 panoramas aren't of the listed home, so they say so; uploaded tours don't
+  const sample = isSampleTour(url);
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +53,9 @@ export function VirtualTour({ url, title }: { url: string; title: string }) {
         </span>
         <span className="relative">
           <span className="block font-display text-3xl">Step inside in 360°</span>
-          <span className="mt-1 block text-sm text-subtle">Drag to look around · scroll to zoom · sample tour</span>
+          <span className="mt-1 block text-sm text-subtle">
+            Drag to look around · scroll to zoom{sample && " · sample tour"}
+          </span>
         </span>
       </button>
 
@@ -66,7 +71,7 @@ export function VirtualTour({ url, title }: { url: string; title: string }) {
           )}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-canvas/80 to-transparent px-6 py-5">
             <div>
-              <p className="eyebrow">360° tour · sample interior</p>
+              <p className="eyebrow">{sample ? "360° tour · sample interior" : "360° tour"}</p>
               <p className="font-display text-2xl">{title}</p>
             </div>
             <button
