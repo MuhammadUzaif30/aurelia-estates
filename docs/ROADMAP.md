@@ -17,7 +17,7 @@ _Last updated: 2026-12-15 (5b built: S3 photo and 360° uploads via LocalStack)_
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
-| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a (PR #6), 5b (PR #7) and 5c (PR #8) merged; 5d built (PR pending) |
+| 5 | Admin panel, enquiries, S3 uploads, SES | 🚧 **In progress**: 5a–5d merged (PRs #6, #7, #8, #10); 5e built (PR pending) |
 | 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
@@ -144,7 +144,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 - **Known gap ([issue #9](https://github.com/MuhammadUzaif30/aurelia-estates/issues/9), partly fixed in 5d):** after `updateTag`, other visitors get the previous cached data for one more load. 5d reads a listing's availability fresh, so Sold/Rented shows at once; other edits are still stale for one load.
 - **On AWS (phase 8):** verify the sending domain (DKIM, SPF, DMARC) and request SES production access, since the sandbox only delivers to verified addresses, so buyers wouldn't get auto-replies. The app role needs `ses:SendEmail` on that identity.
 
-### 5d: agents, settings, stale-load fixes (built on `feature/admin-agents-settings`)
+### 5d: agents, settings, stale-load fixes (merged, PR #10)
 - **`/admin/agents`:** a list in display order with photo, title and listing count. Create and edit cover name, URL (generated from the name, with "-2", "-3" when taken; a typed URL that's taken is a field error), title, bio, email, phone (Pakistani format, normalised) and order.
     - **Photo:** the same presigned flow under `agents/{id}/` and **the same server-side check** of the stored object (magic bytes, `image-size` dimensions, size; at least 400 px wide, up to 5 MB). Replacing or removing a photo deletes the old object. `Agent.photoUrl` is now optional (migration `agent_photo_optional`); without a photo, public pages show the agent's initials.
     - **Delete:** the confirm says how many listings become unassigned. Listings stay live with `agentId` null (`onDelete: SetNull`), and the photo object is deleted.
@@ -155,7 +155,18 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
     - **Pages regenerated on demand returned 500** (`CLIENT_HOOK_DYNAMIC`): the site header and smooth scrolling read `usePathname()` outside Suspense. Any listing created after the build failed on its first load after an edit. The header now renders its URL-aware version inside Suspense, with the same header as the fallback, and scroll reset is its own Suspense child.
     - **Issue #9:** a listing's availability (status badge and enquiry panel) is read uncached inside Suspense after `connection()`, so Sold/Rented shows on the first load. The rest of the page stays prerendered.
 - **Tests:** unit tests for phone parsing, the settings and agent schemas, `uniqueSlug` and agent keys. E2e covers creating an agent (with a validation error), uploading a photo (a fake JPEG is rejected and deleted), replacing it (the old object is deleted), assigning the agent to a new listing and seeing them on `/agents`, `/agents/{slug}` and the listing, editing settings and checking the footer's phone and WhatsApp link, and deleting an agent who has listings.
-- **Not in 5d:** `/admin/account` (password change), which was in the original plan, wasn't part of the 5d request; it remains a follow-up. Admin user management stays out of scope (seeded admin only).
+- **Not in 5d:** `/admin/account` (password change) moved to 5e.
+
+### 5e: admin account and admin bootstrap (built on `feature/admin-account`)
+- **`/admin/account`:** change the password (current, new, confirm).
+    - **Validation:** `requireAdmin` first, then zod (`changePasswordSchema` in `src/lib/password-policy.ts`). The new password must pass the rules (12–128 characters; three character types or a 20+ character passphrase; not common; not containing the email name) and differ from the current one.
+    - **Checking the current password:** verified with the scrypt helpers. Wrong attempts are recorded in `LoginAttempt` and limited exactly like sign-ins (5 per IP per 15 minutes, 10 per account per hour), so a stolen session can't be used to guess faster.
+    - **On success:** the password is rehashed and `sessionVersion` bumped, which signs out every other session. The current browser gets a reissued cookie at the new version and stays signed in.
+- **Nav:** "Account" added to the admin side nav.
+- **`npm run admin:bootstrap` (`scripts/admin-bootstrap.ts`):** creates the first admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` without touching content (unlike `db:seed`, which wipes listings, agents and enquiries). `--reset` sets a new password for a lost account, signs out its sessions and clears its failed sign-ins. In production it refuses the default or a weak password, using the same rules as the account page; the seed's guard now uses those rules too.
+- **Docs:** the README now covers local setup, creating the first production admin, routine rotation, lost-password reset and `SESSION_SECRET` rotation.
+- **Tests:** unit tests for the password rules, the change-password schema and the production seed guard. E2e uses a throwaway admin: a wrong current password, a weak password and a mismatched confirmation are rejected (and the old password still works); a successful change keeps this session, signs out a second signed-in session, and the old password stops working while the new one works; the sixth wrong attempt is locked out.
+- Admin user management (several admins, roles) stays out of scope.
 
 ## Later phases
 - **6. Tests and packaging:** Vitest (unit), Playwright (end-to-end: search, enquiry, admin upload), a multi-stage Dockerfile, a full local stack in compose, and a `/api/health` endpoint.
@@ -166,6 +177,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
   - **CORS:** limited to the site origin, for presigned POSTs.
   - **App role permissions:** `s3:PutObject` and `s3:PutObjectTagging` (needed to sign the POST policy), `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectTagging`, and `s3:ListBucket` for reconcile, all scoped to the media bucket.
   - **SES:** verified domain with DKIM/SPF/DMARC, production access (out of the sandbox), `ses:SendEmail` for the app role.
+  - **First admin:** run `npm run admin:bootstrap` as a one-off ECS task with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from Secrets Manager, never `db:seed` (see README, "Admin access").
   - **App config:** `TRUST_PROXY_HOPS=1` behind the ALB; `SESSION_SECRET` and `IP_HASH_SALT` come from Secrets Manager.
 - **9. GitHub Actions:**
   - CI: lint, types, tests, checkov, tflint, Trivy;
@@ -186,7 +198,7 @@ Shipped as four PRs, each merged before the next starts. Owner decisions: LocalS
 ## Running and verifying locally
 - **Docker:** Docker Desktop must be running (WSL integration). Postgres is published on **5433**, not 5432, through the local, uncommitted `docker-compose.override.yml`; `.env` points `DATABASE_URL` at 5433.
 - **Workflow:** one branch per change, a PR into `main`, merged with a merge commit. CI (lint, types, unit tests, build) runs on every PR. Run e2e locally before opening one.
-- **Admin:** http://localhost:3000/admin, signing in as `admin@aurelia.local` / `change-me-locally` (seeded). `.env` needs only `DATABASE_URL` locally; copy `.env.example`.
+- **Admin:** http://localhost:3000/admin, signing in as `admin@aurelia.local` / `change-me-locally` (seeded). `.env` needs only `DATABASE_URL` locally; copy `.env.example`. For production admins and rotation, see the README's "Admin access".
 ```bash
 npm install                      # also generates the Prisma client and copies the MapLibre worker
 npm run db:up                    # Postgres in Docker
@@ -196,6 +208,7 @@ npx tsc --noEmit && npm run lint && npm test # before every commit
 npm run aws:up                   # LocalStack S3 + SES (needs LOCALSTACK_AUTH_TOKEN in .env)
 npm run test:e2e                 # Playwright on :3100 (needs the seeded DB and LocalStack)
 npm run media:reconcile          # list orphaned media (add -- --apply to delete)
+npm run admin:bootstrap          # create the admin from SEED_ADMIN_* without touching content (-- --reset for a lost password)
 ```
 - **Next 16 + `cacheComponents`:** database reads need `"use cache"` or a Suspense boundary.
 - **Prisma:** the CLI is pinned to 7.x; the client is imported from `@/generated/prisma/client`.
