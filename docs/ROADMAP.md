@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-15 (full check before phase 5: build, routes, interactions all pass)_
 
 ## Status at a glance
 
@@ -16,8 +16,8 @@ _Last updated: 2026-12-15_
 | 2 | Prisma schema, local Postgres, seed | ✅ Done (in the phase 1 commit) |
 | 3 | Pages and components | ✅ Done |
 | 4 | Animation pass | ✅ Done (4a + 4b) |
-| — | Design pass (hero, themes, fonts, mobile) | ✅ Done on branch `redesign/villa-hero-themes`, **not merged yet** |
-| 5 | Admin panel, enquiries, S3 uploads, SES | ⏭️ **Next**: confirm with the owner before starting |
+| — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
+| 5 | Admin panel, enquiries, S3 uploads, SES | ⏭️ **Next**: owner has confirmed; start in a new chat |
 | 6 | Tests, Dockerfile, health endpoint | ⬜ To do |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
@@ -37,7 +37,7 @@ _Last updated: 2026-12-15_
 - Lenis smooth scrolling on GSAP's ticker, text reveals, page view transitions.
 - MapLibre 3D map with price pins, 360° tour, SVG floor plan, animated filter grid, enquiry morph.
 
-### Design pass (branch `redesign/villa-hero-themes`)
+### Design pass (merged)
 - **Hero, wide landscape screens:** the villa-lift hero. It uses two aligned renders; scrolling pins the hero for about 3 screens while the upper floor lifts off to show the rooms inside. Built by `scripts/build-hero-assets.mjs` → `public/hero/`; geometry is in `src/components/hero/villa-geometry.ts`.
 - **Night hero (Noir theme):** the same three layers built from night renders (`node scripts/build-hero-assets.mjs <bg> <lifted> night` → `villa-*-night-*.webp`). CSS picks the set by `data-theme`; the night set loads on the client (at once in Noir, after the hero is ready in Limestone), and `setTheme` waits up to 400 ms for the new set to decode (`onThemePrepare` in `src/lib/use-theme.ts`) so the cross-fade never shows a blank frame.
 - **Hero, phones and portrait tablets:** `PhotoHero`, a single full-screen dusk photo, the same in both themes. Which hero shows is decided by `HERO_WIDE` (in villa-geometry.ts) and mirrored by `.hero-wide` / `.hero-narrow` in `globals.css`.
@@ -61,6 +61,16 @@ _Last updated: 2026-12-15_
 - `Property.landMarla` holds plot size (20 marla = 1 kanal). Houses, villas and plots show it in kanal/marla (`formatLand`); covered area stays in sq ft.
 
 ## Next up: phase 5 (admin and back end)
+
+**Already in place (build on these, don't redo them):**
+- `submitEnquiry` (`src/app/actions/enquiry.ts`): zod validation, honeypot, 5-per-hour rate limit on a salted IP hash (`IP_HASH_SALT`), saves to `Enquiry`. A comment marks where the SES notification goes.
+- `AdminUser` model, seeded from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (local default `admin@aurelia.local` / `change-me-locally`), hashed with scrypt by `hashPassword` / `verifyPassword` in `src/lib/password.ts`. No login or session code exists yet.
+- `Enquiry.status` enum (NEW → CLOSED_WON/LOST) and `notes`, ready for the inbox.
+- `Setting` key/value table (phone, WhatsApp, email, office address), read by `getSettings`.
+- `Property.tourUrl` (360° viewer ready), `landMarla`, `currency` (PKR default), and `PropertyImage.position` for photo ordering.
+- Read queries live in `src/lib/queries.ts` with `"use cache"` + `cacheTag("properties")`. Admin writes must call `revalidateTag` / `updateTag` so the public pages refresh (check the Next 16 docs for the right API).
+
+**To build:**
 - **Admin panel:** auth for admins only. Create, edit and publish listings and agents, with photo ordering.
 - **Enquiries:** stored in the database, with an inbox and status in the admin panel and an email notification.
 - **Uploads:** photos to S3 via presigned URLs (MinIO or LocalStack locally), served through CloudFront later.
@@ -90,6 +100,8 @@ _Last updated: 2026-12-15_
 - A bad production deploy triggers an alarm and rolls back automatically. A k6 load test scales ECS tasks from 2 to 4.
 
 ## Running and verifying locally
+- **Docker:** Docker Desktop must be running (WSL integration). Postgres is published on **5433**, not 5432, through the local, uncommitted `docker-compose.override.yml`; `.env` points `DATABASE_URL` at 5433.
+- **Workflow:** one branch per change, a PR into `main`, merged with a merge commit. There is no CI yet (phase 9), so run the checks below before every PR.
 ```bash
 npm install                      # also generates the Prisma client and copies the MapLibre worker
 npm run db:up                    # Postgres in Docker
