@@ -4,13 +4,12 @@ import { Badge } from "@/components/admin/fields";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/admin/page-header";
 import { getDashboard } from "@/lib/admin-queries";
+import { formatDateTimeShort } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Dashboard" };
-
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /**
  * The data sits in Suspense inside the page so client navigations within the admin
@@ -78,7 +77,7 @@ async function DashboardPageContent() {
                   <div className="flex items-center gap-3">
                     {e.status === "NEW" && <Badge tone="brand">New</Badge>}
                     <time className="text-sm text-subtle" dateTime={e.createdAt.toISOString()}>
-                      {dateFmt.format(e.createdAt)}
+                      {formatDateTimeShort(e.createdAt)}
                     </time>
                   </div>
                 </Link>

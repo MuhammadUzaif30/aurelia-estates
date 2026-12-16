@@ -2,11 +2,10 @@ import Link from "next/link";
 import { Badge } from "@/components/admin/fields";
 import { DealStatus, EnquiryUpdateForm, RetryEmailButton } from "@/components/admin/enquiry-controls";
 import { mailtoHref, telHref, whatsappHref } from "@/lib/contact-links";
+import { formatDateTime } from "@/lib/format";
 import type { getEnquiry } from "@/lib/admin-queries";
 
 type Enquiry = NonNullable<Awaited<ReturnType<typeof getEnquiry>>>;
-
-const dateFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
 export function EnquiryDetail({ enquiry: e, closeHref }: { enquiry: Enquiry; closeHref: string }) {
   const wa = whatsappHref(e.phone);
@@ -20,7 +19,7 @@ export function EnquiryDetail({ enquiry: e, closeHref }: { enquiry: Enquiry; clo
             {e.name}
           </h2>
           <p className="mt-1 text-sm text-subtle">
-            <time dateTime={e.createdAt.toISOString()}>{dateFmt.format(e.createdAt)}</time>
+            <time dateTime={e.createdAt.toISOString()}>{formatDateTime(e.createdAt)}</time>
             {" · "}
             {e.property ? (
               <Link href={`/admin/listings/${e.property.id}`} className="underline-offset-4 hover:text-contrast hover:underline">
