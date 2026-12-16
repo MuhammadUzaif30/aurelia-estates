@@ -1,0 +1,140 @@
+name: Images
+
+# Builds the app (runner) and tools images and pushes them to ECR, tagged with the commit
+# SHA, after CI passes on main. Uses the OIDC apply role, which may only push to
+# aurelia-app and aurelia-tools. Tags are immutable: a SHA that's already there is skipped.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    name: Build and push to ECR
+    # Only a green CI run for a push to main in this repository (a fork's PR branch named
+    # "main" also matches the branches filter, hence the extra checks), or a manual run on main
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 2
+
+      - name: Code changed?
+        id: changes
+        run: |
+          # Squash merges: one commit per PR. Docs and Terraform alone don't change the images.
+          code=true
+          if files=$(git diff --name-only HEAD~1 HEAD 2>/dev/null) && [ -n "$files" ] \
+            && ! grep -qvE '^docs/|\.md$|^infra/' <<< "$files"; then code=false; fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then code=true; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Build images: $code"
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        if: steps.changes.outputs.code == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-images-${{ github.run_id }}
+
+      - name: Log in to ECR
+        if: steps.changes.outputs.code == 'true'
+        id: login
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          echo "registry=$registry" >> "$GITHUB_OUTPUT"
+
+      - name: Tags already pushed?
+        if: steps.changes.outputs.code == 'true'
+        id: exists
+        run: |
+          for repo in aurelia-app aurelia-tools; do
+            if aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+              echo "$repo=true" >> "$GITHUB_OUTPUT"; echo "$repo:$SHA already exists; skipping"
+            else
+              echo "$repo=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.changes.outputs.code == 'true'
+
+      # Plain single-platform manifests (no provenance or SBOM index), which ECR's scan on
+      # push handles directly. The layer cache is CI's, read-only here.
+      - name: Build and push aurelia-app (runner)
+        if: steps.changes.outputs.code == 'true' && steps.exists.outputs.aurelia-app == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runner
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          push: true
+          tags: ${{ steps.login.outputs.registry }}/aurelia-app:${{ env.SHA }}
+          cache-from: type=gha,scope=aurelia
+
+      - name: Build and push aurelia-tools (tools)
+        if: steps.changes.outputs.code == 'true' && steps.exists.outputs.aurelia-tools == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: tools
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          push: true
+          tags: ${{ steps.login.outputs.registry }}/aurelia-tools:${{ env.SHA }}
+          cache-from: type=gha,scope=aurelia
+
+      - name: Scan on push results and image sizes
+        if: steps.changes.outputs.code == 'true'
+        env:
+          FINDINGS: >-
+            [imageScanStatus.status,
+            imageScanFindings.findingSeverityCounts.CRITICAL || `0`,
+            imageScanFindings.findingSeverityCounts.HIGH || `0`,
+            imageScanFindings.findingSeverityCounts.MEDIUM || `0`,
+            imageScanFindings.findingSeverityCounts.LOW || `0`]
+        run: |
+          {
+            echo "### Images for \`${SHA:0:12}\`"
+            echo
+            echo "| Repository | Compressed size | Scan | Critical | High | Medium | Low |"
+            echo "| --- | --- | --- | --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for repo in aurelia-app aurelia-tools; do
+            aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageTag="$SHA"
+            size=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$SHA" \
+              --query 'imageDetails[0].imageSizeInBytes' --output text)
+            read -r status crit high med low <<< "$(aws ecr describe-image-scan-findings \
+              --repository-name "$repo" --image-id imageTag="$SHA" \
+              --query "$FINDINGS" \
+              --output text)"
+            mb=$(awk -v b="$size" 'BEGIN { printf "%.0f MB", b / 1048576 }')
+            echo "$repo:$SHA  $mb  scan=$status  critical=$crit high=$high medium=$med low=$low"
+            echo "| $repo | $mb | $status | $crit | $high | $med | $low |" >> "$GITHUB_STEP_SUMMARY"
+          done
