@@ -4,6 +4,7 @@ import { Badge, controlClass, secondaryButton } from "@/components/admin/fields"
 import { EnquiryDetail } from "@/components/admin/enquiry-detail";
 import { PageHeader } from "@/components/admin/page-header";
 import { getEnquiry, getInbox } from "@/lib/admin-queries";
+import { formatDateTimeShort } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { ENQUIRY_STATUS_LABEL, ENQUIRY_STATUSES, inboxHref, parseInboxQuery } from "@/lib/enquiry-schema";
 import { cn } from "@/lib/utils";
@@ -11,8 +12,6 @@ import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/panel-skeleton";
 
 export const metadata: Metadata = { title: "Enquiries" };
-
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 
 /**
  * The data sits in Suspense inside the page so client navigations within the admin
@@ -107,7 +106,7 @@ async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquirie
                     </div>
                     <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-col sm:items-end sm:gap-1.5">
                       <time className="text-sm whitespace-nowrap text-subtle" dateTime={e.createdAt.toISOString()}>
-                        {dateFmt.format(e.createdAt)}
+                        {formatDateTimeShort(e.createdAt)}
                       </time>
                       <span className="flex flex-wrap gap-1.5 sm:justify-end">
                         {e.status === "NEW" ? <Badge tone="brand">New</Badge> : <Badge tone="muted">{ENQUIRY_STATUS_LABEL[e.status]}</Badge>}
