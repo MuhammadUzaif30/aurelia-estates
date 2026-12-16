@@ -1,6 +1,13 @@
 name: E2E setup
 description: Install dependencies and the Playwright browser (cached), then migrate and seed the database.
 
+inputs:
+  browser:
+    description: >-
+      "install" downloads Chromium (cached) and its system packages; "preinstalled" skips
+      that, for jobs running in the Playwright container image.
+    default: install
+
 runs:
   using: composite
   steps:
@@ -21,6 +28,7 @@ runs:
     # Browsers are keyed on the Playwright version; the OS packages they need are
     # installed every time (fast, and not cacheable in a useful way).
     - name: Cache Playwright browser
+      if: inputs.browser == 'install'
       id: pw-cache
       uses: actions/cache@v4
       with:
@@ -28,14 +36,25 @@ runs:
         key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
     - name: Install Playwright browser
-      if: steps.pw-cache.outputs.cache-hit != 'true'
+      if: inputs.browser == 'install' && steps.pw-cache.outputs.cache-hit != 'true'
       shell: bash
       run: npx playwright install --with-deps chromium
 
     - name: Install Playwright system dependencies
-      if: steps.pw-cache.outputs.cache-hit == 'true'
+      if: inputs.browser == 'install' && steps.pw-cache.outputs.cache-hit == 'true'
       shell: bash
       run: npx playwright install-deps chromium
+
+    # The container image is tagged with a Playwright version; Dependabot bumps the npm
+    # package but not the image, so fail with a clear message when they drift apart
+    - name: Check the container matches Playwright
+      if: inputs.browser == 'preinstalled'
+      shell: bash
+      run: |
+        if [ "${PLAYWRIGHT_IMAGE_VERSION:-}" != "${{ steps.pw.outputs.version }}" ]; then
+          echo "::error::@playwright/test is ${{ steps.pw.outputs.version }} but the job's container is v${PLAYWRIGHT_IMAGE_VERSION:-unset}. Update the image tag and PLAYWRIGHT_IMAGE_VERSION in ci.yml."
+          exit 1
+        fi
 
     - name: Migrate and seed
       shell: bash
