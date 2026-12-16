@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import type { ImageType, UploadKind } from "@/lib/upload-policy";
+import { PHOTO_MAX_EDGE, TOUR_STORED_MAX, type ImageType, type UploadKind } from "@/lib/upload-policy";
 
 // What we store for every upload, whatever the camera produced:
 // - turned upright from the EXIF orientation, then all metadata dropped (EXIF, GPS, XMP)
@@ -8,8 +8,7 @@ import type { ImageType, UploadKind } from "@/lib/upload-policy";
 //   texture every phone's WebGL can show (three.js would shrink anything bigger anyway)
 // Next's image optimizer then works from a small source instead of a 12 MB original.
 
-export const PHOTO_MAX_EDGE = 2400;
-export const TOUR_STORED_MAX = { width: 4096, height: 2048 };
+export { PHOTO_MAX_EDGE, TOUR_STORED_MAX };
 
 export type Normalized = { buffer: Buffer; width: number; height: number };
 

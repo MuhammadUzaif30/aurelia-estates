@@ -98,7 +98,8 @@ test("assign the agent to a listing and see them on the public agents pages", AW
 test("edit settings and see the new phone and WhatsApp on the site", async ({ page }) => {
   await signInAsAdmin(page);
   await page.getByRole("link", { name: "Settings" }).first().click();
-  await expect(page.getByText(/fallback/)).toBeVisible(); // the enquiry-alert note on the email field
+  // The enquiry-alert note on the email field (the e2e server sets no ENQUIRY_NOTIFY_EMAIL)
+  await expect(page.getByText("Shown on the site. Enquiry alerts are emailed here too.", { exact: false })).toBeVisible();
 
   await page.getByLabel("Phone").fill("+1 555 0100");
   await page.getByRole("button", { name: "Save settings" }).click();
