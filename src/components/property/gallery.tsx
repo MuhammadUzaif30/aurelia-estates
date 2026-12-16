@@ -38,6 +38,9 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
   if (images.length === 0) return null;
   const [hero, ...rest] = images;
 
+  // Shown on the cover and repeated in its accessible name (WCAG 2.5.3)
+  const photoCount = `${images.length} ${images.length === 1 ? "photo" : "photos"}`;
+
   return (
     <>
       <div className="grid gap-3 md:grid-cols-4 md:grid-rows-2">
@@ -45,13 +48,13 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
           type="button"
           onClick={() => setIndex(0)}
           className="group relative aspect-[4/3] overflow-hidden rounded-xl md:col-span-3 md:row-span-2 md:aspect-auto md:min-h-[32rem]"
-          aria-label={`Open gallery: ${hero.alt}`}
+          aria-label={`Open gallery: ${hero.alt}, ${photoCount}`}
         >
           <ViewTransition name={`photo-${slug}`} share="morph" default="none">
             <MediaImage src={hero.url} alt={hero.alt} fill priority sizes="(min-width: 768px) 75vw, 100vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.03]" />
           </ViewTransition>
           <span className="on-dark absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-canvas/70 px-4 py-2 text-xs backdrop-blur">
-            <Expand className="size-3.5" /> {images.length} photos
+            <Expand className="size-3.5" /> {photoCount}
           </span>
         </button>
         {rest.slice(0, 2).map((img, i) => (

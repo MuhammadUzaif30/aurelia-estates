@@ -5,11 +5,13 @@ import { defineConfig, devices } from "@playwright/test";
 // Needs Postgres up and seeded (npm run db:up && npm run db:migrate && npm run db:seed).
 // Set E2E_SKIP_BUILD=1 to reuse the last build.
 //
-// Two projects over the same specs:
-//   core  everything except tests tagged @aws (S3 uploads, SES email). No LocalStack and
-//         no secrets: runs on every pull request (npm run test:e2e:core).
-//   full  everything, with LocalStack (npm run aws:up): main, nightly and locally
-//         (npm run test:e2e).
+// Projects over the same specs, selected by tags:
+//   core    everything except @aws (S3 uploads, SES email) and @mobile. No LocalStack and
+//           no secrets: runs on every pull request (npm run test:e2e:core).
+//   full    everything except @mobile, with LocalStack (npm run aws:up): main, nightly and
+//           locally (npm run test:e2e).
+//   mobile  a phone (Pixel 7, Chromium): @mobile tests, which only make sense on a phone,
+//           plus the @a11y scans again at phone size. Runs alongside core and full.
 const PORT = 3100;
 
 export default defineConfig({
@@ -26,8 +28,9 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "core", grepInvert: /@aws/, use: { ...devices["Desktop Chrome"] } },
-    { name: "full", use: { ...devices["Desktop Chrome"] } },
+    { name: "core", grepInvert: /@aws|@mobile/, use: { ...devices["Desktop Chrome"] } },
+    { name: "full", grepInvert: /@mobile/, use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", grep: /@mobile|@a11y/, grepInvert: /@aws/, use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
     command: `${process.env.E2E_SKIP_BUILD ? "" : "npm run build && "}npx next start -p ${PORT}`,

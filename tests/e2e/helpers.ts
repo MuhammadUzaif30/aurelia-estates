@@ -17,6 +17,12 @@ import { makeImage } from "../support/images";
  */
 export const AWS = { tag: "@aws" } as const;
 
+/** Phone-only tests: run in the `mobile` project only (see playwright.config.ts). */
+export const MOBILE = { tag: "@mobile" } as const;
+
+/** Accessibility scans: run at desktop size (core, full) and again on a phone (mobile). */
+export const A11Y = { tag: "@a11y" } as const;
+
 export const ADMIN = {
   email: process.env.SEED_ADMIN_EMAIL ?? "admin@aurelia.local",
   password: process.env.SEED_ADMIN_PASSWORD ?? "change-me-locally",
