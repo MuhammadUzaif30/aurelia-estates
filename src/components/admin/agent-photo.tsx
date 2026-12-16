@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { removeAgentPhoto } from "@/app/admin/actions/agents";
-import { secondaryButton } from "@/components/admin/fields";
+import { fileButton } from "@/components/admin/fields";
 import { readDimensions, uploadFile } from "@/components/admin/upload-client";
 import { AgentPortrait } from "@/components/agent/agent-portrait";
 import { UPLOAD_RULES } from "@/lib/upload-policy";
@@ -41,7 +41,7 @@ export function AgentPhoto({ agentId, name, photoUrl }: { agentId: string; name:
           least {UPLOAD_RULES.agent.minWidth} px wide, up to {UPLOAD_RULES.agent.maxBytes / 1024 / 1024} MB. A 3:4 portrait crops best.
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <label className={secondaryButton + " cursor-pointer has-disabled:cursor-default has-disabled:opacity-60"}>
+          <label className={fileButton}>
             {photoUrl ? "Replace photo" : "Upload photo"}
             <input
               ref={inputRef}

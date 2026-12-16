@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { removeTour } from "@/app/admin/actions/media";
-import { secondaryButton } from "@/components/admin/fields";
+import { fileButton } from "@/components/admin/fields";
 import { readDimensions, uploadFile } from "@/components/admin/upload-client";
 import { isTourRatio, TOUR_MAX, UPLOAD_RULES } from "@/lib/upload-policy";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -68,7 +68,7 @@ export function TourManager({ propertyId, tourUrl, publicPath }: { propertyId: s
       ) : (
         <p className="text-sm text-subtle">None yet.</p>
       )}
-      <label className={`${secondaryButton} cursor-pointer`}>
+      <label className={fileButton}>
         {tourUrl ? "Replace 360° photo" : "Add 360° photo"}
         <input
           ref={inputRef}
