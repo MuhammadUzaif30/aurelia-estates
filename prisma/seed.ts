@@ -9,7 +9,12 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: resolveDatabaseUrl(process.env, "node-pg") }),
 });
 
-const img = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=2000&q=80`;
+// Ask Unsplash for sources sized for how they're shown. Next's image optimizer downloads
+// the whole source before resizing it and gives up after 7 s (a 504, shown as a broken
+// image); 2000px originals (~850 KB) loading together passed that on a cold cache.
+const img = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1600&q=80`;
+/** Square face crop for agent and testimonial portraits (~50 KB). */
+const portrait = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&crop=faces&w=600&h=600&q=80`;
 
 // Islamabad sample data. Agents, addresses, buildings and phone numbers are
 // fictional; sectors, societies and coordinates are real. Prices are in paisa
@@ -25,7 +30,7 @@ const agents = [
     bio: "Fifteen years guiding families and investors to landmark homes across Islamabad's E and F sectors.",
     email: "ayesha@aurelia.example",
     phone: "+92 51 0000 0001",
-    photoUrl: img("1573496359142-b8d87734a5a2"),
+    photoUrl: portrait("1573496359142-b8d87734a5a2"),
     position: 0,
   },
   {
@@ -35,7 +40,7 @@ const agents = [
     bio: "Specialist in Margalla-facing villas and off-market penthouses on Jinnah Avenue.",
     email: "hamza@aurelia.example",
     phone: "+92 51 0000 0002",
-    photoUrl: img("1560250097-0b93528c311a"),
+    photoUrl: portrait("1560250097-0b93528c311a"),
     position: 1,
   },
   {
@@ -45,7 +50,7 @@ const agents = [
     bio: "Turns numbers into strategy: rental yields, corporate leases and long-term growth in DHA and Bahria.",
     email: "sana@aurelia.example",
     phone: "+92 51 0000 0003",
-    photoUrl: img("1580489944761-15a19d654956"),
+    photoUrl: portrait("1580489944761-15a19d654956"),
     position: 2,
   },
 ];
@@ -255,8 +260,8 @@ const properties: Seed[] = [
 ];
 
 const testimonials = [
-  { author: "Zainab & Omar R.", role: "Bought in E-7", quote: "They found us a home that wasn't even on the market. The whole process felt effortless.", photoUrl: img("1494790108377-be9c29b29330") },
-  { author: "Faisal K.", role: "Investor", quote: "Sharp, honest advice on yields. Three properties later, I wouldn't work with anyone else.", photoUrl: img("1507003211169-0a1dd7228f2d") },
+  { author: "Zainab & Omar R.", role: "Bought in E-7", quote: "They found us a home that wasn't even on the market. The whole process felt effortless.", photoUrl: portrait("1494790108377-be9c29b29330") },
+  { author: "Faisal K.", role: "Investor", quote: "Sharp, honest advice on yields. Three properties later, I wouldn't work with anyone else.", photoUrl: portrait("1507003211169-0a1dd7228f2d") },
   { author: "Mehreen S.", role: "Rented in Bahria Enclave", quote: "Viewing to keys in nine days. Genuinely the smoothest move we've ever made.", photoUrl: null },
 ];
 

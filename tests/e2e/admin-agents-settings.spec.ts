@@ -156,3 +156,24 @@ test("deleting an agent with listings leaves the listings live and unassigned", 
   await page.getByRole("button", { name: "Delete listing" }).click();
   await expect(page).toHaveURL(/deleted=1/);
 });
+
+test("an agent whose photo can't load shows their initials, not an empty circle", async ({ page }) => {
+  const tag = uid();
+  const id = `e2eportrait${tag}`.replace(/[^a-z0-9]/g, "").slice(0, 30);
+  // A CloudFront URL that doesn't exist: the image optimizer can't fetch it
+  await db.query(
+    `INSERT INTO "Agent" (id, slug, name, title, bio, email, phone, "photoUrl", position) VALUES ($1, $2, $3, 'Advisor', 'x', 'a@aurelia-estates.pk', '+92 300 1234567', $4, 99)`,
+    [id, `zara-broken-${tag}`, `Zara ${tag} Broken`, `https://d111111abcdef8.cloudfront.net/agents/${id}/missing.jpg`],
+  );
+  try {
+    await signInAsAdmin(page);
+    await page.goto("/admin/agents");
+    const row = page.getByRole("link", { name: new RegExp(`Zara ${tag} Broken`) });
+    await expect(row.getByText("ZB", { exact: true })).toBeVisible({ timeout: 15_000 });
+    // No portrait on the page is left as a broken image
+    const broken = await page.$$eval("main img", (imgs) => (imgs as HTMLImageElement[]).filter((i) => i.complete && i.naturalWidth === 0).length);
+    expect(broken).toBe(0);
+  } finally {
+    await db.query(`DELETE FROM "Agent" WHERE id = $1`, [id]);
+  }
+});
