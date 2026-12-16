@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, signInAsAdmin, uid, withFreshIp } from "./helpers";
+import { AWS, db, signInAsAdmin, uid, withFreshIp } from "./helpers";
 
-// Needs LocalStack (npm run aws:up) for SES; runs locally, not in CI.
+// Every test here checks SES email (LocalStack), so all are tagged @aws. The enquiry form,
+// honeypot, rate limit and inbox without email run in `core` (enquiry.spec.ts).
 
 const SES = "http://localhost:4566/_aws/ses";
 const NOTIFY = process.env.ENQUIRY_NOTIFY_EMAIL || "hello@aurelia.example";
@@ -56,7 +57,7 @@ async function submitEnquiry(page: Page, fields: { name: string; email: string; 
 const emailStatus = async (email: string) =>
   (await db.query(`select "emailStatus" from "Enquiry" where email = $1 order by "createdAt" desc limit 1`, [email])).rows[0]?.emailStatus;
 
-test("an enquiry emails the team and auto-replies, with buyer input escaped", async ({ page }) => {
+test("an enquiry emails the team and auto-replies, with buyer input escaped", AWS, async ({ page }) => {
   const email = `e2e-${uid()}@example.com`;
   const marker = uid();
   await submitEnquiry(page, { name: "Eve Tester", email: email.toUpperCase(), message: `Viewing please ${marker}\n${XSS}` });
@@ -81,7 +82,7 @@ test("an enquiry emails the team and auto-replies, with buyer input escaped", as
   expect(replies[0].Body.html_part).not.toContain(marker); // the buyer's message isn't echoed back
 });
 
-test("a second enquiry within the hour alerts the team but sends no second auto-reply", async ({ page }) => {
+test("a second enquiry within the hour alerts the team but sends no second auto-reply", AWS, async ({ page }) => {
   const email = `e2e-${uid()}@example.com`;
   await submitEnquiry(page, { name: "Sam Repeat", email, message: "First enquiry, about a viewing" });
   await expect.poll(() => emailStatus(email), { timeout: 15_000 }).toBe("SENT");
@@ -96,7 +97,7 @@ test("a second enquiry within the hour alerts the team but sends no second auto-
   expect(messages.filter(to(email))).toHaveLength(1);
 });
 
-test("the honeypot stops the enquiry and sends nothing", async ({ page }) => {
+test("the honeypot stops the enquiry and sends nothing", AWS, async ({ page }) => {
   const email = `e2e-${uid()}@example.com`;
   await submitEnquiry(page, { name: "Bot", email, message: "Buy cheap things" }, "Acme Ltd");
   await page.waitForTimeout(1500); // give any (wrongly) scheduled send a chance to happen
@@ -104,7 +105,7 @@ test("the honeypot stops the enquiry and sends nothing", async ({ page }) => {
   expect((await sesMessages()).filter(to(email))).toHaveLength(0);
 });
 
-test("the admin finds the enquiry, updates its status and notes, and marks the listing sold", async ({ page }) => {
+test("the admin finds the enquiry, updates its status and notes, and marks the listing sold", AWS, async ({ page }) => {
   const email = `e2e-${uid()}@example.com`;
   await submitEnquiry(page, { name: "Nadia Buyer", email, message: `Interested. ${XSS}` });
   await expect.poll(() => emailStatus(email), { timeout: 15_000 }).toBe("SENT");
@@ -163,7 +164,7 @@ test("the admin finds the enquiry, updates its status and notes, and marks the l
   await site.close();
 });
 
-test("a failed alert is flagged in the inbox and can be retried", async ({ page }) => {
+test("a failed alert is flagged in the inbox and can be retried", AWS, async ({ page }) => {
   const email = `e2e-${uid()}@example.com`;
   await submitEnquiry(page, { name: "Omar Failed", email, message: "Please call me back" });
   await expect.poll(() => emailStatus(email), { timeout: 15_000 }).toBe("SENT");

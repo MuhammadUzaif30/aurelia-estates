@@ -10,6 +10,13 @@ import { saltedHash } from "../../src/lib/ip";
 import { normaliseEmail } from "../../src/lib/login-throttle";
 import { makeImage } from "../support/images";
 
+/**
+ * Tag for tests that need LocalStack (S3 uploads or SES email). The `core` project
+ * (pull requests) skips them; the `full` project runs everything (main and nightly).
+ * Tag individual tests, not files, so core keeps whatever doesn't touch AWS.
+ */
+export const AWS = { tag: "@aws" } as const;
+
 export const ADMIN = {
   email: process.env.SEED_ADMIN_EMAIL ?? "admin@aurelia.local",
   password: process.env.SEED_ADMIN_PASSWORD ?? "change-me-locally",
@@ -106,6 +113,22 @@ export async function createDraft(page: Page, title: string) {
   const id = page.url().match(/listings\/([a-z0-9]+)/)![1];
   const slug = (await page.getByLabel("Web address").inputValue()).trim();
   return { id, slug };
+}
+
+/**
+ * Gives a listing a stored photo without S3, for core tests that need a publishable
+ * listing: reuses a seed photo's URL (an Unsplash image, not a bucket object, so deleting
+ * the listing touches no storage).
+ */
+export async function insertPhoto(propertyId: string) {
+  const { rows } = await db.query<{ url: string }>(
+    `SELECT url FROM "PropertyImage" WHERE url LIKE 'https://images.unsplash.com/%' ORDER BY url LIMIT 1`,
+  );
+  expect(rows[0], "the seed has an Unsplash photo to reuse").toBeTruthy();
+  await db.query(
+    `INSERT INTO "PropertyImage" (id, "propertyId", url, alt, width, height, position) VALUES ($1, $2, $3, $4, 1600, 1000, 0)`,
+    [`e2eimg${uid()}`, propertyId, rows[0].url, "Test photo"],
+  );
 }
 
 /** Uploads photos through the PhotoManager and waits until they are all listed. */
