@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import { DEFAULT_AWS_REGION } from "../../src/lib/env-schema";
 import { saltedHash } from "../../src/lib/ip";
 import { normaliseEmail } from "../../src/lib/login-throttle";
+import { e2eDatabaseUrl } from "../support/e2e-database";
 import { makeImage } from "../support/images";
 
 /**
@@ -29,8 +30,9 @@ export const ADMIN = {
   password: process.env.SEED_ADMIN_PASSWORD ?? "change-me-locally",
 };
 
-// Shared by every spec in the worker; idle connections let the process exit, so specs never end() it
-export const db = new Pool({ connectionString: process.env.DATABASE_URL, max: 2, allowExitOnIdle: true });
+// The e2e database (never the development one; see playwright.config.ts). Shared by every
+// spec in the worker; idle connections let the process exit, so specs never end() it
+export const db = new Pool({ connectionString: process.env.E2E_DATABASE_URL ?? e2eDatabaseUrl(process.env), max: 2, allowExitOnIdle: true });
 
 /** Gives the page its own client IP (the server trusts one proxy hop in e2e), isolating rate limits per test. */
 export async function withFreshIp(page: Page) {

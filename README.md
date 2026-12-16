@@ -21,7 +21,7 @@ Checks: `npx tsc --noEmit`, `npm run lint`, `npm test` (unit), and the Playwrigh
 
 ## Tests and where they run
 
-Playwright runs against a production build on port 3100 and needs the seeded database. Tests that need AWS (S3 uploads or SES email) are tagged `@aws`, one test at a time, so a spec keeps its other tests in core.
+Playwright runs against a production build on port 3100. It never touches the development database: every run uses its own database, `aurelia_e2e` on the same Postgres server (or `E2E_DATABASE_URL`), which `tests/e2e/prepare-db.ts` creates, migrates and reseeds before the server starts. Its name must contain `e2e`, so a misconfiguration can't wipe real data. Tests that need AWS (S3 uploads or SES email) are tagged `@aws`, one test at a time, so a spec keeps its other tests in core.
 
 | Project | Command | Runs | Needs |
 | --- | --- | --- | --- |

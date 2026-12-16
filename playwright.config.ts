@@ -1,8 +1,12 @@
+import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
+import { e2eDatabaseUrl } from "./tests/support/e2e-database";
 
 // End-to-end tests run against a production build on its own port, so they never
 // clash with a running `next dev` and exercise the real caching and headers.
-// Needs Postgres up and seeded (npm run db:up && npm run db:migrate && npm run db:seed).
+// Needs Postgres up (npm run db:up). The suite uses its own database, aurelia_e2e on the
+// same server (or E2E_DATABASE_URL), never the development one: tests/e2e/prepare-db.ts
+// creates, migrates and reseeds it before the server starts, on every run.
 // Set E2E_SKIP_BUILD=1 to reuse the last build.
 //
 // Projects over the same specs, selected by tags:
@@ -13,6 +17,10 @@ import { defineConfig, devices } from "@playwright/test";
 //   mobile  a phone (Pixel 7, Chromium): @mobile tests, which only make sense on a phone,
 //           plus the @a11y scans again at phone size. Runs alongside core and full.
 const PORT = 3100;
+
+// Set here so test workers (tests/e2e/helpers.ts) read and write the same database
+const E2E_DATABASE_URL = e2eDatabaseUrl(process.env);
+process.env.E2E_DATABASE_URL = E2E_DATABASE_URL;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -33,11 +41,11 @@ export default defineConfig({
     { name: "mobile", grep: /@mobile|@a11y/, grepInvert: /@aws/, use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: `${process.env.E2E_SKIP_BUILD ? "" : "npm run build && "}npx next start -p ${PORT}`,
+    command: `${process.env.E2E_SKIP_BUILD ? "" : "npm run build && "}npx tsx tests/e2e/prepare-db.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/admin/login`,
     reuseExistingServer: false,
     timeout: 300_000,
     // One trusted hop lets each test present its own client IP via X-Forwarded-For
-    env: { TRUST_PROXY_HOPS: "1", SITE_URL: `http://localhost:${PORT}` },
+    env: { TRUST_PROXY_HOPS: "1", SITE_URL: `http://localhost:${PORT}`, DATABASE_URL: E2E_DATABASE_URL },
   },
 });
