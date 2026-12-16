@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
     groups:
       # One PR for routine updates; majors arrive one by one so they can be reviewed
       npm-minor-and-patch:
@@ -12,6 +12,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
     groups:
       actions:
         patterns: ["*"]
@@ -20,3 +21,4 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
