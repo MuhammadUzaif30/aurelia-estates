@@ -10,7 +10,7 @@ import { agentSchema, uniqueSlug, type AgentField } from "@/lib/agent-schema";
 import { requireAdmin } from "@/lib/auth";
 import { log } from "@/lib/logger";
 import { deleteMedia } from "@/lib/media";
-import { safeDelete, verifyStoredImage } from "@/lib/media-verify";
+import { safeDelete, verifyAndNormalize } from "@/lib/media-verify";
 import { prisma } from "@/lib/prisma";
 import { markUploadKept, mediaConfigured, presignUpload, publicUrl } from "@/lib/s3";
 import { allowedMime, objectKey, parseObjectKey, UPLOAD_RULES } from "@/lib/upload-policy";
@@ -129,7 +129,7 @@ export async function finalizeAgentPhoto(input: { agentId: string; key: string }
   if (agent.photoUrl === url) return { ok: true }; // already finalized
 
   // The same checks as listing photos: real size, type and dimensions of the stored object
-  const verified = await verifyStoredImage(key, "agent", info.type);
+  const verified = await verifyAndNormalize(key, "agent", info.type);
   if (!verified.ok) {
     if (verified.deleted) log.warn("media.rejected", { adminId: admin.id, agentId, kind: "agent", reason: verified.error });
     return { ok: false, error: verified.error };
