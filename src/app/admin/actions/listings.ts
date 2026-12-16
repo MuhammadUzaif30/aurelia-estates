@@ -5,7 +5,7 @@ import { clearSlugPresence } from "@/lib/slug-presence";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
-import { listingSchema, publishProblems, type ListingField } from "@/lib/listing-schema";
+import { listingSchema, liveSaveProblems, PROBLEM_FIELD, publishProblems, type ListingField } from "@/lib/listing-schema";
 import { log } from "@/lib/logger";
 import { deleteMedia } from "@/lib/media";
 import { prisma } from "@/lib/prisma";
@@ -57,6 +57,20 @@ export async function saveListing(_prev: ListingFormState, formData: FormData): 
     ? await prisma.property.findUnique({ where: { id }, select: { slug: true, published: true, publishedAt: true } })
     : null;
   if (id && !existing) return { error: "This listing no longer exists." };
+
+  // A live listing must keep everything publishing needs; refuse before writing anything
+  if (existing?.published) {
+    const imageCount = await prisma.propertyImage.count({ where: { propertyId: id } });
+    const problems = liveSaveProblems({ ...fields, imageCount, published: true, intent });
+    if (problems.length) {
+      const fieldErrors: Partial<Record<ListingField, string>> = {};
+      for (const p of problems) {
+        const field = PROBLEM_FIELD[p];
+        if (field) fieldErrors[field] = "Needed while the listing is live";
+      }
+      return { message: "Not saved. This listing is live, so it still needs:", problems, fieldErrors };
+    }
+  }
 
   let saved: { id: string; slug: string };
   try {

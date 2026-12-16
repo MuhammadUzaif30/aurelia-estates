@@ -107,6 +107,27 @@ export const listingSchema = z
 export type ListingInput = z.output<typeof listingSchema>;
 export type ListingField = keyof z.input<typeof listingSchema>;
 
+type PublishFacts = Parameters<typeof publishProblems>[0];
+
+/**
+ * Problems that stop a save on a listing that is already live: the same rules as
+ * publishing, so a live listing can never lose its price, address or map location.
+ * Drafts and unpublishing are never blocked (drafts stay flexible).
+ */
+export function liveSaveProblems(p: PublishFacts & { published: boolean; intent: "save" | "publish" | "unpublish" }): string[] {
+  if (!p.published || p.intent !== "save") return [];
+  return publishProblems(p);
+}
+
+/** The form field to highlight for each publish problem. */
+export const PROBLEM_FIELD: Record<string, "pricePkr" | "address" | "area" | "city" | "latitude" | undefined> = {
+  "Set a price": "pricePkr",
+  "Add the street address": "address",
+  "Add the sector or society": "area",
+  "Add the city": "city",
+  "Set the map location (latitude and longitude)": "latitude",
+};
+
 /** What's still missing before a listing can go live. Empty array means it can be published. */
 export function publishProblems(p: {
   priceCents: bigint;
