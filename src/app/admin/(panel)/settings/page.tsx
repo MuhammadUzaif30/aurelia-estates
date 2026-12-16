@@ -32,8 +32,8 @@ async function SettingsPageContent() {
   const notifyOverride = resolveNotifyAddress(env.ENQUIRY_NOTIFY_EMAIL, null);
   const placeholder = s.email && isPlaceholderEmail(s.email) ? "This address can't receive mail (a placeholder domain). " : "";
   const emailHint = placeholder + (notifyOverride
-    ? `Shown on the site. Enquiry alerts go to ${notifyOverride} (set by ENQUIRY_NOTIFY_EMAIL); this address is only their fallback.`
-    : "Shown on the site, and where enquiry alerts are emailed: it's the fallback when ENQUIRY_NOTIFY_EMAIL isn't set, as now.");
+    ? `Shown on the site. Enquiry alerts currently go to ${notifyOverride} instead (set on the server).`
+    : "Shown on the site. Enquiry alerts are emailed here too.");
 
   return (
     <>

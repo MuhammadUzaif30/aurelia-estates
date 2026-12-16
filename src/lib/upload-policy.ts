@@ -31,6 +31,11 @@ export const UPLOAD_RULES = {
 export const TOUR_RATIO_TOLERANCE = 0.01;
 export const TOUR_MAX = { width: 8192, height: 4096 };
 
+/** What is stored after processing (image-normalize.ts): photos and portraits at most this on the long edge. */
+export const PHOTO_MAX_EDGE = 2400;
+/** 360° photos are stored at most this size: the samples' size, and the largest texture every phone shows. */
+export const TOUR_STORED_MAX = { width: 4096, height: 2048 };
+
 export type ImageType = "jpeg" | "png" | "webp";
 const MIME_TO_TYPE: Record<string, ImageType> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" };
 const TYPE_TO_EXT: Record<ImageType, string> = { jpeg: "jpg", png: "png", webp: "webp" };
