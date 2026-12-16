@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { Pool } from "pg";
 import { DEFAULT_AWS_REGION } from "../../src/lib/env-schema";
 import { saltedHash } from "../../src/lib/ip";
@@ -96,6 +96,12 @@ const s3 = new S3Client({
   region: process.env.AWS_REGION || DEFAULT_AWS_REGION,
   ...(process.env.AWS_ENDPOINT_URL ? { endpoint: process.env.AWS_ENDPOINT_URL, forcePathStyle: true } : {}),
 });
+
+/** The bytes stored at a key in the media bucket. */
+export async function readStored(key: string): Promise<Buffer> {
+  const res = await s3.send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET ?? "aurelia-media", Key: key }));
+  return Buffer.from(await res.Body!.transformToByteArray());
+}
 
 /** Keys stored under a prefix in the media bucket. */
 export async function listKeys(prefix: string): Promise<string[]> {

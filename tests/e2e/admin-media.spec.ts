@@ -1,5 +1,7 @@
+import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
-import { AWS, chooseTour, createDraft, db, fixtureFile, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
+import { cameraJpeg, hasGps } from "../support/images";
+import { AWS, chooseTour, createDraft, db, fixtureFile, listKeys, readStored, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
 // Every test here uploads to S3, so all are tagged @aws (LocalStack: npm run aws:up).
 // With none selected (the `core` project), the hooks below don't run either.
@@ -152,4 +154,50 @@ test("a 2:1 panorama is accepted and the tour loads on the listing", AWS, async 
   await page.getByTestId("tour-manager").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("tour-manager").getByText("None yet.")).toBeVisible();
   await expect.poll(() => listKeys(`tours/${listing.id}/`)).toEqual([]);
+});
+
+test("uploads are stored upright, at most 2400 px, without EXIF or GPS; small ones aren't enlarged", AWS, async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+  const before = new Set(await listKeys(`listings/${listing.id}/`));
+  // A 6000 × 4000 camera photo, a phone photo stored sideways (EXIF orientation 6) and a small one
+  const files = await Promise.all([
+    fixtureFile(`large-${uid()}.jpg`, await cameraJpeg(6000, 4000)),
+    fixtureFile(`phone-${uid()}.jpg`, await cameraJpeg(1600, 1200, 6)),
+    fixtureFile(`small-${uid()}.jpg`, await cameraJpeg(900, 600)),
+  ]);
+  await uploadPhotos(page, files);
+
+  const added = (await listKeys(`listings/${listing.id}/`)).filter((k) => !before.has(k));
+  expect(added).toHaveLength(3);
+  const stored = await Promise.all(
+    added.map(async (key) => {
+      const buf = await readStored(key);
+      const meta = await sharp(buf).metadata();
+      expect(meta.exif, `${key} has no EXIF`).toBeUndefined();
+      expect(hasGps(meta.exif)).toBe(false);
+      expect(meta.orientation).toBeUndefined();
+      return `${meta.width}x${meta.height}`;
+    }),
+  );
+  // Large shrunk to 2400 on the long edge, the phone photo turned upright (portrait), small untouched
+  expect(stored.sort()).toEqual(["1200x1600", "2400x1600", "900x600"]);
+
+  // The rows record the stored size, not the original
+  const { rows } = await db.query<{ size: string }>(
+    `SELECT width || 'x' || height AS size FROM "PropertyImage" WHERE "propertyId" = $1 AND url LIKE ANY($2)`,
+    [listing.id, added.map((k) => `%/${k}`)],
+  );
+  expect(rows.map((r) => r.size).sort()).toEqual(["1200x1600", "2400x1600", "900x600"]);
+});
+
+test("an 8K 360° photo is stored at 4096 × 2048, still 2:1, without GPS", AWS, async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto(`/admin/listings/${listing.id}`);
+  await chooseTour(page, await fixtureFile(`pano8k-${uid()}.jpg`, await cameraJpeg(8192, 4096)));
+  await expect(page.getByTestId("tour-manager").getByText("A panorama is attached.")).toBeVisible({ timeout: 30_000 });
+  const [key] = await listKeys(`tours/${listing.id}/`);
+  const meta = await sharp(await readStored(key)).metadata();
+  expect([meta.width, meta.height, meta.format]).toEqual([4096, 2048, "jpeg"]);
+  expect(meta.exif).toBeUndefined();
 });
