@@ -17,3 +17,16 @@ output "db_subnet_ids" {
 output "nat_public_ip" {
   value = module.network.nat_public_ip
 }
+
+output "db_endpoint" {
+  value = module.postgres.endpoint
+}
+
+output "db_master_user_secret_arn" {
+  description = "Secrets Manager ARN of the database credentials (the value itself is never output)."
+  value       = module.postgres.master_user_secret_arn
+}
+
+output "db_security_group_id" {
+  value = module.postgres.security_group_id
+}

@@ -9,3 +9,9 @@ variable "region" {
   type        = string
   default     = "ap-southeast-2"
 }
+
+variable "restore_db_from_snapshot" {
+  description = "Final snapshot to restore the staging database from (aws rds describe-db-snapshots --snapshot-type manual). Null: a fresh, empty database."
+  type        = string
+  default     = null
+}
