@@ -1,4 +1,4 @@
-import { MediaImage } from "@/components/media-image";
+import { PortraitPhoto } from "@/components/agent/portrait-photo";
 import { cn } from "@/lib/utils";
 
 /** Initials for agents without a photo: "Ayesha Siddiqui" → "AS". */
@@ -10,7 +10,7 @@ export function initials(name: string): string {
 }
 
 /**
- * An agent's photo, or a typeset monogram when there isn't one. Fills its (relative,
+ * An agent's photo, or a typeset monogram when there isn't one or it fails to load. Fills its (relative,
  * sized) parent like next/image `fill`.
  */
 export function AgentPortrait({
@@ -28,10 +28,7 @@ export function AgentPortrait({
   className?: string;
   monogramClassName?: string;
 }) {
-  if (photoUrl) {
-    return <MediaImage src={photoUrl} alt={name} fill priority={priority} sizes={sizes} className={cn("object-cover", className)} />;
-  }
-  return (
+  const monogram = (
     <span
       role="img"
       aria-label={name}
@@ -39,5 +36,9 @@ export function AgentPortrait({
     >
       {initials(name)}
     </span>
+  );
+  if (!photoUrl) return monogram;
+  return (
+    <PortraitPhoto src={photoUrl} alt={name} sizes={sizes} priority={priority} className={cn("object-cover", className)} fallback={monogram} />
   );
 }
