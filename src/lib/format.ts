@@ -71,3 +71,28 @@ export const propertyTypeLabel: Record<string, string> = {
   PLOT: "Plot",
   COMMERCIAL: "Commercial",
 };
+
+/**
+ * Every date and time the team sees is Pakistan time, whatever zone the server runs in
+ * (UTC in Docker and on AWS). Never format a date with a bare Intl.DateTimeFormat.
+ */
+export const BUSINESS_TIME_ZONE = "Asia/Karachi";
+
+const dateTimeShort = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: BUSINESS_TIME_ZONE,
+});
+const dateTimeMedium = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: BUSINESS_TIME_ZONE });
+
+/** "16 Dec, 23:37" in Pakistan time, for lists. */
+export function formatDateTimeShort(date: Date): string {
+  return dateTimeShort.format(date);
+}
+
+/** "16 Dec 2026, 23:37" in Pakistan time, for detail views and emails. */
+export function formatDateTime(date: Date): string {
+  return dateTimeMedium.format(date);
+}

@@ -2,6 +2,8 @@
 // fallbacks are unit-tested directly. Everything a buyer typed is untrusted:
 // escaped in HTML, stripped of control characters in headers.
 
+import { formatDateTime } from "./format";
+
 export type EmailContent = { subject: string; text: string; html: string };
 export type EmailStatusValue = "PENDING" | "SENT" | "FAILED";
 
@@ -58,7 +60,6 @@ type AlertInput = {
   inboxUrl: string;
 };
 
-const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
 export function renderAdminAlert({ enquiry, property, inboxUrl }: AlertInput): EmailContent {
   const about = property ? property.title : "General enquiry";
@@ -70,7 +71,7 @@ export function renderAdminAlert({ enquiry, property, inboxUrl }: AlertInput): E
     `Name:    ${enquiry.name}`,
     `Email:   ${enquiry.email}`,
     `Phone:   ${enquiry.phone}`,
-    `Received: ${when.format(enquiry.createdAt)} (PKT)`,
+    `Received: ${formatDateTime(enquiry.createdAt)} (PKT)`,
     ...(property ? [`Listing: ${property.url}`] : []),
     "",
     "Message:",
@@ -88,7 +89,7 @@ export function renderAdminAlert({ enquiry, property, inboxUrl }: AlertInput): E
 ${row("Name", e(enquiry.name))}
 ${row("Email", `<a href="mailto:${e(enquiry.email)}">${e(enquiry.email)}</a>`)}
 ${row("Phone", e(enquiry.phone))}
-${row("Received", `${e(when.format(enquiry.createdAt))} (PKT)`)}
+${row("Received", `${e(formatDateTime(enquiry.createdAt))} (PKT)`)}
 ${property ? row("Listing", `<a href="${e(property.url)}">${e(property.title)}</a>`) : ""}
 </table>
 <p style="margin-top:20px;color:#6b6b6b">Message</p>
