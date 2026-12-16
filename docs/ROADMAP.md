@@ -389,7 +389,7 @@ npm run db:migrate && npm run db:seed
 npm run dev                      # http://localhost:3000
 npx tsc --noEmit && npm run lint && npm test # before every commit
 npm run aws:up                   # LocalStack S3 + SES (needs LOCALSTACK_AUTH_TOKEN in .env)
-npm run test:e2e                 # Playwright, full suite on :3100 (needs the seeded DB and LocalStack)
+npm run test:e2e                 # Playwright, full suite on :3100 (own aurelia_e2e database, reseeded each run; needs LocalStack)
 npm run test:e2e:core            # Playwright without @aws tests (no LocalStack), as on PRs
 npm run media:reconcile          # list orphaned media (add -- --apply to delete)
 npm run admin:bootstrap          # create the admin from SEED_ADMIN_* without touching content (-- --reset for a lost password)

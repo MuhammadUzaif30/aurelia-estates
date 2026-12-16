@@ -1,5 +1,5 @@
 name: E2E setup
-description: Install dependencies and the Playwright browser (cached), then migrate and seed the database.
+description: Install dependencies and the Playwright browser (cached). The suite migrates and seeds its own database (tests/e2e/prepare-db.ts).
 
 inputs:
   browser:
@@ -55,7 +55,3 @@ runs:
           echo "::error::@playwright/test is ${{ steps.pw.outputs.version }} but the job's container is v${PLAYWRIGHT_IMAGE_VERSION:-unset}. Update the image tag and PLAYWRIGHT_IMAGE_VERSION in ci.yml."
           exit 1
         fi
-
-    - name: Migrate and seed
-      shell: bash
-      run: npx prisma migrate deploy && npx prisma db seed
