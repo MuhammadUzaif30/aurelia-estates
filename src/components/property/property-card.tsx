@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { BedDouble, Bath, Maximize } from "lucide-react";
@@ -27,7 +27,7 @@ export function PropertyCard({
       <div className="on-dark relative aspect-[4/5] overflow-hidden rounded-xl bg-muted">
         {p.image && (
           <ViewTransition name={`photo-${p.slug}`} share="morph" default="none">
-            <Image
+            <MediaImage
               src={p.image.url}
               alt={p.image.alt}
               fill
@@ -38,7 +38,7 @@ export function PropertyCard({
           </ViewTransition>
         )}
         {p.hoverImage && (
-          <Image
+          <MediaImage
             src={p.hoverImage.url}
             alt=""
             aria-hidden

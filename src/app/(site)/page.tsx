@@ -1,5 +1,5 @@
 import Form from "next/form";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -186,7 +186,7 @@ async function LiveTestimonials() {
             <div className="mt-8 flex items-center gap-3">
               {t.photoUrl ? (
                 <div className="relative size-10 overflow-hidden rounded-full">
-                  <Image src={t.photoUrl} alt="" fill sizes="40px" className="object-cover" />
+                  <MediaImage src={t.photoUrl} alt="" fill sizes="40px" className="object-cover" />
                 </div>
               ) : (
                 <div className="grid size-10 place-items-center rounded-full bg-muted font-display text-lg">

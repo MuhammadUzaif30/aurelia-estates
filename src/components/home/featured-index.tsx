@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Bath, BedDouble, Maximize } from "lucide-react";
@@ -26,7 +26,7 @@ export function FeaturedIndex({ homes }: { homes: PropertyCardView[] }) {
           <div className="on-dark relative aspect-[4/5] overflow-hidden rounded-xl bg-muted">
             {homes.map((h, i) =>
               h.image ? (
-                <Image
+                <MediaImage
                   key={h.slug}
                   src={h.image.url}
                   alt={i === active ? h.image.alt : ""}
@@ -64,7 +64,7 @@ export function FeaturedIndex({ homes }: { homes: PropertyCardView[] }) {
             >
               {/* Thumbnail (mobile/tablet) or index number (desktop) */}
               <span className="relative block size-20 overflow-hidden rounded-lg bg-muted sm:size-24 lg:hidden">
-                {h.image && <Image src={h.image.url} alt="" fill sizes="96px" className="object-cover" />}
+                {h.image && <MediaImage src={h.image.url} alt="" fill sizes="96px" className="object-cover" />}
               </span>
               <span
                 className={cn(

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { cn } from "@/lib/utils";
 
 /** Initials for agents without a photo: "Ayesha Siddiqui" → "AS". */
@@ -29,7 +29,7 @@ export function AgentPortrait({
   monogramClassName?: string;
 }) {
   if (photoUrl) {
-    return <Image src={photoUrl} alt={name} fill priority={priority} sizes={sizes} className={cn("object-cover", className)} />;
+    return <MediaImage src={photoUrl} alt={name} fill priority={priority} sizes={sizes} className={cn("object-cover", className)} />;
   }
   return (
     <span

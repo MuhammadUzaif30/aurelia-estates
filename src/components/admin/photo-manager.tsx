@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import {
   closestCenter,
   DndContext,
@@ -195,7 +195,7 @@ function SortablePhoto({
       aria-busy={busy}
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-contrast/5">
-        <Image src={photo.url} alt={photo.alt} fill sizes="(min-width: 1024px) 300px, (min-width: 640px) 45vw, 90vw" className="object-cover" />
+        <MediaImage src={photo.url} alt={photo.alt} fill sizes="(min-width: 1024px) 300px, (min-width: 640px) 45vw, 90vw" className="object-cover" />
         {index === 0 && (
           // Sits on a photo, so it takes the dark palette in both themes
           <span className="on-dark absolute top-2 left-2 rounded-full bg-canvas/85 px-2.5 py-0.5 text-xs font-medium text-contrast">
