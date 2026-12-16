@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { parseEnv } from "@/lib/env-schema";
 
 const DB = { DATABASE_URL: "postgresql://u:p@localhost:5432/db" };
+const SECRETS = { SESSION_SECRET: "s".repeat(32), IP_HASH_SALT: "t".repeat(16) };
+/** A complete real deployment. */
+const PROD = {
+  ...DB,
+  ...SECRETS,
+  NODE_ENV: "production",
+  SITE_URL: "https://aurelia-estates.pk",
+  SES_FROM: "Aurelia Estates <no-reply@aurelia-estates.pk>",
+};
 
 describe("parseEnv", () => {
   it("fills safe local defaults in development", () => {
@@ -41,8 +50,9 @@ describe("parseEnv", () => {
       /SESSION_SECRET/,
     );
     expect(() => parseEnv({ ...DB, NODE_ENV: "production", SESSION_SECRET: "s".repeat(32) })).toThrow(/IP_HASH_SALT/);
-    const ok = parseEnv({ ...DB, NODE_ENV: "production", SESSION_SECRET: "s".repeat(32), IP_HASH_SALT: "t".repeat(16) });
+    const ok = parseEnv(PROD);
     expect(ok.SESSION_SECRET).toBe("s".repeat(32));
+    expect(ok.STRICT_DELIVERY).toBe(true);
   });
 
   it("coerces and bounds TRUST_PROXY_HOPS", () => {
@@ -53,5 +63,56 @@ describe("parseEnv", () => {
   it("treats blank optional URLs as unset and rejects bad ones", () => {
     expect(parseEnv({ ...DB, AWS_ENDPOINT_URL: "" }).AWS_ENDPOINT_URL).toBeUndefined();
     expect(() => parseEnv({ ...DB, S3_PUBLIC_URL: "not a url" })).toThrow(/S3_PUBLIC_URL/);
+  });
+});
+
+describe("production delivery checks", () => {
+  it("refuse localhost or missing SITE_URL and placeholder mail addresses when APP_ENV is unset (fail closed)", () => {
+    expect(() => parseEnv({ ...PROD, SITE_URL: undefined })).toThrow(/SITE_URL/);
+    expect(() => parseEnv({ ...PROD, SITE_URL: "http://localhost:3000" })).toThrow(/SITE_URL/);
+    expect(() => parseEnv({ ...PROD, SITE_URL: "http://aurelia-estates.pk" })).toThrow(/https/);
+    expect(() => parseEnv({ ...PROD, SES_FROM: undefined })).toThrow(/SES_FROM/);
+    expect(() => parseEnv({ ...PROD, SES_FROM: "Aurelia <no-reply@aurelia.local>" })).toThrow(/SES_FROM/);
+    expect(() => parseEnv({ ...PROD, ENQUIRY_NOTIFY_EMAIL: "hello@aurelia.example" })).toThrow(/ENQUIRY_NOTIFY_EMAIL/);
+    expect(parseEnv({ ...PROD, ENQUIRY_NOTIFY_EMAIL: "team@aurelia-estates.pk" }).ENQUIRY_NOTIFY_EMAIL).toBe("team@aurelia-estates.pk");
+  });
+
+  it("apply to staging as to production", () => {
+    expect(() => parseEnv({ ...PROD, APP_ENV: "staging", SES_FROM: "x@aurelia.local" })).toThrow(/SES_FROM/);
+  });
+
+  it("are skipped for the local stack (APP_ENV=local with LocalStack)", () => {
+    const local = parseEnv({
+      ...DB,
+      ...SECRETS,
+      NODE_ENV: "production",
+      APP_ENV: "local",
+      AWS_ENDPOINT_URL: "http://localhost.localstack.cloud:4566",
+      SITE_URL: "http://localhost:3000",
+      SES_FROM: "Aurelia Estates <no-reply@aurelia.local>",
+      ENQUIRY_NOTIFY_EMAIL: "hello@aurelia.example",
+    });
+    expect(local.STRICT_DELIVERY).toBe(false);
+    expect(local.LOCAL_STACK).toBe(true);
+  });
+
+  it("refuse APP_ENV=local without a LocalStack endpoint, so it can't switch them off on AWS", () => {
+    expect(() => parseEnv({ ...PROD, APP_ENV: "local" })).toThrow(/APP_ENV/);
+    expect(() => parseEnv({ ...DB, APP_ENV: "local" })).toThrow(/APP_ENV/);
+  });
+
+  it("never block development or tests", () => {
+    for (const NODE_ENV of ["development", "test"]) {
+      const env = parseEnv({ ...DB, NODE_ENV, SES_FROM: "x@aurelia.local", ENQUIRY_NOTIFY_EMAIL: "hello@aurelia.example" });
+      expect(env.STRICT_DELIVERY).toBe(false);
+    }
+  });
+
+  it("are skipped while next build runs (placeholder values, no server)", () => {
+    expect(parseEnv({ ...DB, ...SECRETS, NODE_ENV: "production", NEXT_PHASE: "phase-production-build" }).STRICT_DELIVERY).toBe(false);
+  });
+
+  it("reject unknown APP_ENV values", () => {
+    expect(() => parseEnv({ ...PROD, APP_ENV: "prod" })).toThrow(/APP_ENV/);
   });
 });

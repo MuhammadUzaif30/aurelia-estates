@@ -16,7 +16,7 @@ export function alertProblemWhere(now: Date): Prisma.EnquiryWhereInput {
 }
 
 export async function getDashboard(now: Date) {
-  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems] = await Promise.all([
+  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems, emailSetting] = await Promise.all([
     prisma.property.count({ where: { published: true } }),
     prisma.property.count({ where: { published: false } }),
     prisma.enquiry.count({ where: { status: "NEW" } }),
@@ -27,8 +27,9 @@ export async function getDashboard(now: Date) {
     }),
     getLiveListingsMissingDetails(),
     prisma.enquiry.count({ where: alertProblemWhere(now) }),
+    prisma.setting.findUnique({ where: { key: "email" }, select: { value: true } }),
   ]);
-  return { published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems };
+  return { published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems, siteEmail: emailSetting?.value ?? null };
 }
 
 /**

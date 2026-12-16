@@ -122,6 +122,8 @@ test("the inbox lists newest first and the dashboard shows Pakistan time", async
   );
   try {
     await signInAsAdmin(page);
+    // The e2e server is the local stack (APP_ENV=local): placeholder addresses only get a note
+    await expect(page.getByText(/^Test setup: enquiry alerts go to/)).toBeVisible();
     // 18:37 UTC is 23:37 in Islamabad, on the dashboard as in the inbox
     const latest = page.getByRole("link", { name: new RegExp(`Newer ${tag}`) });
     await expect(latest).toContainText("16 Dec, 23:37");

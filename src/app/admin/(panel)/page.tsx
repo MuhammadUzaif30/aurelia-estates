@@ -4,7 +4,10 @@ import { Badge } from "@/components/admin/fields";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/admin/page-header";
 import { getDashboard } from "@/lib/admin-queries";
+import { isPlaceholderEmail } from "@/lib/deliverability";
+import { env } from "@/lib/env";
 import { formatDateTimeShort } from "@/lib/format";
+import { resolveNotifyAddress } from "@/lib/mail-templates";
 import { requireAdmin } from "@/lib/auth";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/panel-skeleton";
@@ -26,6 +29,9 @@ export default function DashboardPage() {
 async function DashboardPageContent() {
   const admin = await requireAdmin();
   const d = await getDashboard(new Date());
+  // Where enquiry alerts go right now, and whether anyone can receive them there
+  const alertTo = resolveNotifyAddress(env.ENQUIRY_NOTIFY_EMAIL, d.siteEmail);
+  const alertToProblem = !alertTo ? "missing" : isPlaceholderEmail(alertTo) ? "placeholder" : null;
 
   const stats = [
     { label: "Live listings", value: d.published, href: "/admin/listings" },
@@ -57,6 +63,26 @@ async function DashboardPageContent() {
           </div>
         ))}
       </dl>
+
+      {alertToProblem && env.STRICT_DELIVERY && (
+        <p role="alert" className="mt-8 border-l-2 border-destructive bg-surface px-5 py-4">
+          <span className="font-medium">
+            {alertToProblem === "missing"
+              ? "Enquiry alerts have nowhere to go."
+              : `Enquiry alerts go to ${alertTo}, which can't receive mail.`}
+          </span>{" "}
+          <Link href="/admin/settings" className="text-sm text-brand underline-offset-4 hover:underline">
+            Set the team email in Settings
+          </Link>
+        </p>
+      )}
+      {!env.STRICT_DELIVERY && (alertToProblem || env.AWS_ENDPOINT_URL) && (
+        <p className="mt-8 text-sm text-subtle">
+          Test setup: enquiry alerts go to {alertTo ?? "no address"}
+          {env.AWS_ENDPOINT_URL ? ", and email and uploads are caught by LocalStack." : "."}
+          {alertToProblem && " A real deployment refuses placeholder addresses."}
+        </p>
+      )}
 
       {d.alertProblems > 0 && (
         <p role="status" className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-destructive bg-surface px-5 py-4">
