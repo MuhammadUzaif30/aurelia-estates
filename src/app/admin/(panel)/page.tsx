@@ -58,6 +58,24 @@ async function DashboardPageContent() {
         ))}
       </dl>
 
+      {d.liveIncomplete.length > 0 && (
+        <section aria-labelledby="live-incomplete-heading" className="mt-8 border-l-2 border-destructive bg-surface px-5 py-4">
+          <h2 id="live-incomplete-heading" className="font-medium">
+            {d.liveIncomplete.length === 1 ? "1 live listing is" : `${d.liveIncomplete.length} live listings are`} missing details
+          </h2>
+          <ul className="mt-2 space-y-1 text-sm">
+            {d.liveIncomplete.map((l) => (
+              <li key={l.id}>
+                <Link href={`/admin/listings/${l.id}`} className="underline-offset-4 hover:underline">
+                  {l.title}
+                </Link>
+                <span className="text-subtle">: {l.problems.join(", ").toLowerCase()}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="mt-12">
         <h2 className="font-display text-2xl">Latest enquiries</h2>
         {d.recentEnquiries.length === 0 ? (
