@@ -44,7 +44,9 @@ async function ListingsPageContent({ searchParams }: PageProps<"/admin/listings"
           Listing deleted.
         </p>
       )}
-      <div className="overflow-x-auto border border-contrast/10">
+      {/* relative: the sr-only "Actions" label is absolutely positioned; without a containing
+          block here it escapes the scroll box and widens the whole page on a phone */}
+      <div className="relative overflow-x-auto border border-contrast/10">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-surface text-subtle">
             <tr>

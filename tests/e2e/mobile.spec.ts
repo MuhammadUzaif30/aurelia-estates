@@ -13,9 +13,15 @@ test.beforeAll(async () => {
   listingSlug = rows[0].slug;
 });
 
-/** True when the page scrolls sideways: something is wider than the phone. */
-const overflowsSideways = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+/**
+ * True when the page scrolls sideways: something is wider than the phone. Measured once
+ * streamed content and web fonts have arrived, since both change the layout.
+ */
+async function overflowsSideways(page: Page) {
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+}
 
 test("no page is wider than the phone", MOBILE, async ({ page }) => {
   for (const path of ["/", "/properties", "/properties?view=map", `/properties/${listingSlug}`, "/agents", "/about", "/contact", "/admin/login"]) {
@@ -36,6 +42,7 @@ test("the menu opens, navigates and closes", MOBILE, async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden(); // desktop links hidden
   const toggle = page.getByRole("button", { name: "Open menu" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toHaveAttribute("data-hydrated", "true"); // a tap before hydration does nothing
   await toggle.click();
 
   const menu = page.getByRole("navigation", { name: "Mobile" });
