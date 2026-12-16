@@ -21,6 +21,11 @@ async function expected(c: Criteria = {}, order: "newest" | "price-desc" = "newe
   return rows.map((r) => r.title);
 }
 
+/**
+ * The filter bar and results stream in; until React swaps them into place it briefly holds
+ * a hidden second copy outside <main>, so controls are always looked up inside <main>.
+ */
+const main = (page: Page) => page.locator("main");
 const count = (page: Page) => page.getByText(/^\d+ homes? found$/).filter({ visible: true });
 const countText = (n: number) => `${n} ${n === 1 ? "home" : "homes"} found`;
 const cardTitles = (page: Page) => page.getByRole("heading", { level: 3 }).filter({ visible: true });
@@ -29,27 +34,27 @@ test("filters update the URL and the results", async ({ page }) => {
   await page.goto("/properties");
   await expect(count(page)).toHaveText(countText((await expected()).length));
 
-  await page.getByRole("tab", { name: "Rent" }).click();
+  await main(page).getByRole("tab", { name: "Rent" }).click();
   await expect(page).toHaveURL(/[?&]purpose=RENT/);
-  await expect(page.getByRole("tab", { name: "Rent" })).toHaveAttribute("aria-selected", "true");
+  await expect(main(page).getByRole("tab", { name: "Rent" })).toHaveAttribute("aria-selected", "true");
   await expect(count(page)).toHaveText(countText((await expected({ purpose: "RENT" })).length));
 
   // Each change builds on the current URL, so wait for one to land before the next
-  await page.getByRole("tab", { name: "Buy" }).click();
+  await main(page).getByRole("tab", { name: "Buy" }).click();
   await expect(page).toHaveURL(/purpose=SALE/);
-  await page.getByLabel("Type").selectOption("VILLA");
+  await main(page).getByLabel("Type").selectOption("VILLA");
   await expect(page).toHaveURL(/type=VILLA/);
   const villas = await expected({ purpose: "SALE", type: "VILLA" });
   await expect(count(page)).toHaveText(countText(villas.length));
   await expect(cardTitles(page)).toHaveText(villas);
 
-  await page.getByLabel("Type").selectOption("");
+  await main(page).getByLabel("Type").selectOption("");
   await expect(page).not.toHaveURL(/type=/);
-  await page.getByLabel("Bedrooms").selectOption("5");
+  await main(page).getByLabel("Bedrooms").selectOption("5");
   await expect(page).toHaveURL(/beds=5/);
   await expect(count(page)).toHaveText(countText((await expected({ purpose: "SALE", beds: 5 })).length));
 
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await main(page).getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/properties$/);
   await expect(count(page)).toHaveText(countText((await expected()).length));
 });
@@ -58,9 +63,9 @@ test("a deep link restores the filters and the sort order", async ({ page }) => 
   const minPrice = 500_000_000; // 50 Crore
   await page.goto(`/properties?purpose=SALE&minPrice=${minPrice}&sort=price-desc`);
 
-  await expect(page.getByRole("tab", { name: "Buy" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByLabel("Min price")).toHaveValue(String(minPrice));
-  await expect(page.getByLabel("Sort")).toHaveValue("price-desc");
+  await expect(main(page).getByRole("tab", { name: "Buy" })).toHaveAttribute("aria-selected", "true");
+  await expect(main(page).getByLabel("Min price")).toHaveValue(String(minPrice));
+  await expect(main(page).getByLabel("Sort")).toHaveValue("price-desc");
 
   const titles = await expected({ purpose: "SALE", minPrice }, "price-desc");
   expect(titles.length, "the seed has sale listings above 50 Crore").toBeGreaterThan(1);
@@ -70,7 +75,7 @@ test("a deep link restores the filters and the sort order", async ({ page }) => 
 
 test("the search box filters by name or neighbourhood, with an empty state", async ({ page }) => {
   await page.goto("/properties");
-  const search = page.getByRole("textbox", { name: "Search properties" });
+  const search = main(page).getByRole("textbox", { name: "Search properties" });
 
   await search.fill("Blue Area");
   await search.press("Enter");
@@ -87,14 +92,14 @@ test("the search box filters by name or neighbourhood, with an empty state", asy
 
 test("the grid and map views switch through the URL", async ({ page }) => {
   await page.goto("/properties");
-  await page.getByRole("button", { name: "Map view" }).click();
+  await main(page).getByRole("button", { name: "Map view" }).click();
   await expect(page).toHaveURL(/view=map/);
-  await expect(page.getByRole("region", { name: "Map of properties" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Map view" })).toHaveAttribute("aria-pressed", "true");
+  await expect(main(page).getByRole("region", { name: "Map of properties" })).toBeVisible();
+  await expect(main(page).getByRole("button", { name: "Map view" })).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "Grid view" }).click();
+  await main(page).getByRole("button", { name: "Grid view" }).click();
   await expect(page).not.toHaveURL(/view=map/);
-  await expect(page.getByRole("region", { name: "Map of properties" })).toHaveCount(0);
+  await expect(main(page).getByRole("region", { name: "Map of properties" })).toHaveCount(0);
   await expect(cardTitles(page).first()).toBeVisible();
 });
 
