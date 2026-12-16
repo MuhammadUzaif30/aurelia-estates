@@ -18,6 +18,8 @@ tsconfig.tsbuildinfo
 .windsurf
 skills-lock.json
 tests
+playwright.config.ts
+vitest.config.mts
 test-results
 playwright-report
 coverage
