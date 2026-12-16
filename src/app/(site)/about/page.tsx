@@ -27,7 +27,7 @@ export default function AboutPage() {
 
       <div className="relative mt-20 aspect-[21/9] overflow-hidden rounded-xl">
         <Image
-          src="https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=2400&q=80"
+          src="https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=1600&q=80"
           alt="Living room with floor-to-ceiling windows"
           fill
           priority

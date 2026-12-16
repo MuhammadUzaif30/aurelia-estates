@@ -7,6 +7,6 @@ import { isOptimizableMedia } from "@/lib/media-url";
  * CloudFront), so the same build works in every environment. LocalStack's plain-http
  * media is served as-is instead; the production image never allows local addresses.
  */
-export function MediaImage({ src, alt, unoptimized, ...props }: ImageProps & { src: string }) {
+export function MediaImage({ src, alt, unoptimized, ...props }: ImageProps & { src: string; ref?: React.Ref<HTMLImageElement> }) {
   return <Image src={src} alt={alt} unoptimized={unoptimized ?? !isOptimizableMedia(src)} {...props} />;
 }
