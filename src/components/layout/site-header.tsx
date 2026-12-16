@@ -7,6 +7,7 @@ import { ArrowRight, ArrowUpRight, Heart, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFavorites } from "@/lib/favorites";
 import { useLenis } from "@/components/motion/smooth-scroll";
+import { useHydrated } from "@/lib/use-hydrated";
 import { HeaderSearch } from "./header-search";
 import { Logo, NAV } from "./nav";
 import { ThemeSwitch, ThemeToggle } from "./theme-toggle";
@@ -33,6 +34,7 @@ export function SiteHeader({ phone, email, pathname }: HeaderProps & { pathname:
   const [scrolled, setScrolled] = useState(false);
   // Menu is "open for a given path": navigating anywhere closes it without an effect
   const [openOn, setOpenOn] = useState<string | null>(null);
+  const hydrated = useHydrated();
   const open = openOn !== null && openOn === pathname;
 
   useEffect(() => {
@@ -125,6 +127,7 @@ export function SiteHeader({ phone, email, pathname }: HeaderProps & { pathname:
             aria-expanded={open}
             aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"}
+            data-hydrated={hydrated || undefined} // lets tests wait until a tap is handled
           >
             <span className="relative block size-5">
               <Menu className={cn("absolute inset-0 size-5 transition-[opacity,rotate] duration-300", open ? "rotate-90 opacity-0" : "opacity-100")} />
