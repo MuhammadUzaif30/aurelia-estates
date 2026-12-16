@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseTour, createDraft, db, fixtureFile, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
+import { AWS, chooseTour, createDraft, db, fixtureFile, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-// Needs LocalStack (npm run aws:up) as well as the seeded database.
+// Every test here uploads to S3, so all are tagged @aws (LocalStack: npm run aws:up).
+// With none selected (the `core` project), the hooks below don't run either.
 
 let listing: { id: string; slug: string; title: string };
 
@@ -42,7 +43,7 @@ async function coverAltOnPublicCard(page: Page) {
   return card.locator("img").first().getAttribute("alt");
 }
 
-test("upload three photos, reorder them, and the cover follows", async ({ page }) => {
+test("upload three photos, reorder them, and the cover follows", AWS, async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto(`/admin/listings/${listing.id}`);
 
@@ -105,7 +106,7 @@ test("upload three photos, reorder them, and the cover follows", async ({ page }
   await expect.poll(() => listKeys(`listings/${listing.id}/`)).toHaveLength(2);
 });
 
-test("a file that only pretends to be an image is rejected and its object deleted", async ({ page }) => {
+test("a file that only pretends to be an image is rejected and its object deleted", AWS, async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto(`/admin/listings/${listing.id}`);
   const fake = await fixtureFile(`fake-${uid()}.jpg`, Buffer.from("this is plain text, not a JPEG\n".repeat(100)));
@@ -114,7 +115,7 @@ test("a file that only pretends to be an image is rejected and its object delete
   await expect.poll(() => listKeys(`tours/${listing.id}/`)).toEqual([]);
 });
 
-test("a 360° photo that isn't 2:1 is rejected", async ({ page }) => {
+test("a 360° photo that isn't 2:1 is rejected", AWS, async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto(`/admin/listings/${listing.id}`);
   await chooseTour(page, await fixtureFile(`wide-${uid()}.jpg`, { width: 1920, height: 1080 }));
@@ -123,7 +124,7 @@ test("a 360° photo that isn't 2:1 is rejected", async ({ page }) => {
   expect(await listKeys(`tours/${listing.id}/`)).toEqual([]);
 });
 
-test("a 2:1 panorama is accepted and the tour loads on the listing", async ({ page }) => {
+test("a 2:1 panorama is accepted and the tour loads on the listing", AWS, async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 

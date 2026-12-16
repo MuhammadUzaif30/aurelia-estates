@@ -1,5 +1,8 @@
 # Aurelia Estates
 
+[![CI](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/ci.yml)
+[![E2E full](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/e2e-full.yml/badge.svg?branch=main)](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/e2e-full.yml)
+
 A real-estate site for Islamabad listings, with an admin panel for listings, photos and 360° tours, enquiries (emailed via SES), agents and site settings. It is built with Next.js 16, Prisma 7 and Postgres, and runs on AWS (S3, SES, later ECS behind CloudFront).
 
 The build plan, decisions and status are in [docs/ROADMAP.md](docs/ROADMAP.md). A fuller README (architecture, costs, screenshots) is planned for phase 11.
@@ -14,7 +17,22 @@ npm run db:migrate && npm run db:seed
 npm run dev                       # http://localhost:3000, admin at /admin
 ```
 
-Checks: `npx tsc --noEmit`, `npm run lint`, `npm test` (unit), `npm run test:e2e` (Playwright, needs the database and LocalStack).
+Checks: `npx tsc --noEmit`, `npm run lint`, `npm test` (unit), and the Playwright suites below.
+
+## Tests and where they run
+
+Playwright runs against a production build on port 3100 and needs the seeded database. Tests that need AWS (S3 uploads or SES email) are tagged `@aws`, one test at a time, so a spec keeps its other tests in core.
+
+| Project | Command | Runs | Needs |
+| --- | --- | --- | --- |
+| `core` | `npm run test:e2e:core` | every pull request and push to main (`ci.yml`, job `e2e-core`) | Postgres only; no secrets |
+| `full` | `npm run test:e2e` | push to main, nightly at 02:17 UTC, and on demand (`e2e-full.yml`) | Postgres and LocalStack (`npm run aws:up`) |
+
+- **Core** covers public search and filters, the enquiry form (validation, honeypot, per-IP rate limit, the admin inbox), health endpoints, real 404s, sign-in and account security, listing and advisor admin without uploads, settings, and content created after the build.
+- **`@aws` only** (in `full`): photo and 360° uploads and their storage clean-up (`admin-media`, the upload paths in `admin-listings` and `admin-agents-settings`), and every email assertion (`admin-enquiries`).
+- **The LocalStack secret.** `e2e-full.yml` reads the `LOCALSTACK_AUTH_TOKEN` repository secret (Settings → Secrets and variables → Actions) in the single step that starts LocalStack. The workflow never runs on `pull_request` or `pull_request_target`, so code from a fork can't read it.
+- **When it fails.** A failed full run uploads the Playwright report and traces as an artifact and opens an issue labelled `e2e-full` (or comments on the open one). The badge above shows the latest run on main.
+- To run a single tag locally: `npx playwright test --project=full --grep @aws`.
 
 ## Run it in Docker
 
@@ -31,7 +49,7 @@ docker compose stop app   # stop the app; db and LocalStack keep running for `np
 - **Built once, configured at run time.** The build needs no database and no secrets: content renders on request and is cached, and the CSP and media origins come from the environment the container runs in. The same image is promoted from environment to environment.
 - **Secrets.** The `SESSION_SECRET` / `IP_HASH_SALT` defaults in `docker-compose.yml` are for local use only. In production they come from AWS Secrets Manager.
 - **Health.** `GET /api/health` is liveness (no database), for the load balancer and the container `HEALTHCHECK`. `GET /api/health/db` checks the database (503 when it's unreachable) and is for deploy gates and compose only; it is not meant to be public.
-- **Smoke test.** `scripts/docker-smoke.sh` runs the image against a fresh, empty database. CI runs it on every PR, along with hadolint and a Trivy scan: the scan fails the build on fixable critical or high CVEs in either image.
+- **Smoke test.** `scripts/docker-smoke.sh` runs the image against a fresh, empty database. CI runs it on every PR, along with hadolint and a Trivy scan: the scan fails the build on fixable critical or high CVEs in either image. The `tools` image includes `openssl` so the Prisma CLI can detect libssl; the app image doesn't need it.
 
 ## Admin access
 

@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-16 (phase 6a in review; 6b next)_
+_Last updated: 2026-12-16 (phase 6a merged as #12; 6b in review)_
 
 ## Status at a glance
 
@@ -18,7 +18,7 @@ _Last updated: 2026-12-16 (phase 6a in review; 6b next)_
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
-| 6 | Tests, Dockerfile, health endpoint | 🟨 6a in review (build without a database, Docker, health); 6b next (e2e in CI) |
+| 6 | Tests, Dockerfile, health endpoint | 🟨 6a merged (#12: build without a database, Docker, health); 6b in review (e2e in CI) |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
@@ -171,13 +171,13 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
 
 ### Carried forward from phase 5
 - **Issue #9:** after an admin edit, another visitor can get the old `"use cache"` data once (availability is already read uncached). Revisit in phase 8 with the production cache handler.
-- **e2e in CI:** decided in phase 6: core on PRs, full suite with LocalStack on main and nightly (6b).
+- **e2e in CI:** done in 6b: core on PRs, full suite with LocalStack on main and nightly.
 
 ## Phase 6: tests and packaging
 
 Two PRs. Owner decisions: the build never reads the database, one image is promoted unchanged through every environment, and there is no public revalidation endpoint. PRs run a `core` Playwright project that needs no secret; the full suite, with LocalStack, runs on main and nightly.
 
-### 6a: build without a database, Docker, health (in review)
+### 6a: build without a database, Docker, health (merged, PR #12)
 - **No database at build time.** Before 6a, `next build` prerendered listings, advisors, settings and stats from the database, so CI had to seed Postgres before building and an image would have shipped demo content.
     - Listing and advisor pages: `generateStaticParams` returns one placeholder (`__build-placeholder__`, always a 404), because cacheComponents needs at least one param. Real slugs render on their first request and are then cached by the tagged `"use cache"` reads (ISR upgrade).
     - Home (featured, stats, testimonials), `/properties` filter options, the `/agents` grid, about stats, contact channels, and the header and footer settings render inside Suspense after `connection()`. They stream into the same response from the runtime cache; the rest of each page stays in the static shell.
@@ -214,12 +214,19 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **Unit:** build guard, slug presence cache (TTLs, LRU eviction, fail open on error and on timeout), CSP, media URL.
     - **e2e:** `not-found.spec.ts` checks first-request 404s for unknown, invalid and draft slugs, 200s for live ones, and client-side navigation and prefetch to a missing slug. `expectNotFound` now asserts the status code.
 
-### 6b: e2e coverage and CI (next)
-- Playwright projects: `core` (no `@aws` tag; PRs) and `full` (everything). Tag tests that need S3 or SES with `@aws` at test level; core publishes listings with a photo row inserted directly.
-- New specs: public search and filters, the enquiry path from a listing page (validation, success, honeypot, rate limit), health endpoints, and a listing created after the build rendering on its first visit.
-- `ci.yml` gets an `e2e-core` job (Postgres, migrate + seed, cached Playwright browsers, artifacts only on failure).
-- **`e2e-full.yml`:** push to main, nightly and manual dispatch; never `pull_request`, so `LOCALSTACK_AUTH_TOKEN` never reaches forks. LocalStack image caching only if it beats a pull. Failures open (or comment on) an `e2e-full` issue, and the README carries a status badge.
-- Report both workflows' run times.
+### 6b: e2e coverage and CI (in review)
+- **Two Playwright projects over the same specs.** `core` excludes tests tagged `@aws` and runs on every PR with no secret; `full` runs everything with LocalStack. Tags are per test (`{ tag: "@aws" }`, the `AWS` helper), so a spec keeps whatever doesn't touch AWS in core. 13 of 47 tests are `@aws`: all of `admin-media` and `admin-enquiries` (they assert uploads and emails), the upload paths in `admin-listings` and `admin-agents-settings`.
+- **Core stand-ins for AWS.** `insertPhoto` gives a listing a stored photo row (a seed Unsplash URL, so deleting it touches no bucket). A new core test runs the full listing lifecycle with it (draft 404, refused without a photo, publish → 200 on the first request, unpublish → 404, delete).
+- **New core specs:**
+    - `public-search`: purpose, type, bedrooms, price and sort update the URL and results (expected results are queried from the database, so other tests' listings can't make it flaky); deep links; search and the empty state; grid/map; card → listing; drafts never listed.
+    - `enquiry`: server-side validation per field with nothing stored; success stored as `NEW` and handled in the admin inbox; the honeypot stores nothing; the sixth enquiry in an hour from one IP is refused.
+    - `health`: status, body, `no-store`, GET only. (The 503 path stays in the Docker smoke test, which can stop the database.)
+    - `no-build-data`: the prerendered build output contains no listing, advisor or settings text from the database; a listing published and an advisor created after the build render on the first visit and appear in their lists; a deleted advisor 404s at once.
+- **`ci.yml` `e2e-core` job:** a Postgres service, migrate + seed, then `--project=core`. Email goes to a closed port, so it fails fast in the background and never reaches real AWS. Shared setup lives in `.github/actions/e2e-setup` (npm ci, the Chromium download cached on the Playwright version, migrate + seed).
+- **`e2e-full.yml`:** push to main, nightly (02:17 UTC) and manual dispatch; never `pull_request` or `pull_request_target`. `permissions: contents: read`; `LOCALSTACK_AUTH_TOKEN` is set only on the step that starts LocalStack. Postgres and LocalStack come from `docker-compose.yml`, so CI uses the same LocalStack init script as local runs. On failure: LocalStack logs, the report and traces as an artifact, and a `report-failure` job (the only one with `issues: write`) opens or comments on an `e2e-full` issue. README badges show both workflows.
+- **LocalStack image caching:** not cached yet. The image is 1.6 GB unpacked; the pull is a separate step so its time is visible, and a `docker save` cache only goes in if restoring beats that pull on the first runs.
+- **Prisma OpenSSL warning:** only the Prisma CLI in `tools` printed it (the app uses the pg driver adapter and never checks). `tools` now installs `openssl`.
+- `workflow_dispatch` only works once a workflow is on the default branch, so `e2e-full` first runs on the merge of this PR.
 
 ### Carried into phase 8
 - **Cache consistency across several ECS tasks (issue #9).** Each task has its own in-memory `"use cache"` data, ISR cache and slug-presence LRU, and `updateTag` from an admin action reaches only the task that handled it. Choose one of:
@@ -260,7 +267,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
 
 ## Running and verifying locally
 - **Docker:** Docker Desktop must be running (WSL integration). Postgres is published on **5433**, not 5432, through the local, uncommitted `docker-compose.override.yml`; `.env` points `DATABASE_URL` at 5433.
-- **Workflow:** one branch per change, a PR into `main`, merged with a merge commit. CI (lint, types, unit tests, build) runs on every PR. Run e2e locally before opening one.
+- **Workflow:** one branch per change, a PR into `main`, squash-merged. CI (lint, types, unit tests, build, Docker, core e2e) runs on every PR; the full e2e suite runs on main and nightly. Run `npm run test:e2e` (full) locally before opening one.
 - **Admin:** http://localhost:3000/admin, signing in as `admin@aurelia.local` / `change-me-locally` (seeded). `.env` needs only `DATABASE_URL` locally; copy `.env.example`. For production admins and rotation, see the README's "Admin access".
 ```bash
 npm install                      # also generates the Prisma client and copies the MapLibre worker
@@ -269,7 +276,8 @@ npm run db:migrate && npm run db:seed
 npm run dev                      # http://localhost:3000
 npx tsc --noEmit && npm run lint && npm test # before every commit
 npm run aws:up                   # LocalStack S3 + SES (needs LOCALSTACK_AUTH_TOKEN in .env)
-npm run test:e2e                 # Playwright on :3100 (needs the seeded DB and LocalStack)
+npm run test:e2e                 # Playwright, full suite on :3100 (needs the seeded DB and LocalStack)
+npm run test:e2e:core            # Playwright without @aws tests (no LocalStack), as on PRs
 npm run media:reconcile          # list orphaned media (add -- --apply to delete)
 npm run admin:bootstrap          # create the admin from SEED_ADMIN_* without touching content (-- --reset for a lost password)
 ```
@@ -278,6 +286,6 @@ npm run admin:bootstrap          # create the admin from SEED_ADMIN_* without to
 - **Hero images:** after changing the source renders, rebuild them with `node scripts/build-hero-assets.mjs`.
 - **Screenshots:** use Playwright (`@playwright/test` is installed); test at 390, 820, 1024 and 1440px widths, in both themes.
 - **Route types:** after adding routes, run `npx next typegen` before `tsc` (CI does this).
-- **e2e gotcha:** cacheComponents keeps earlier pages mounted but hidden (`<Activity>`), so text assertions should filter `{ visible: true }`. Streamed 404s return HTTP 200, so assert the rendered 404 instead of the status code.
+- **e2e gotcha:** cacheComponents keeps earlier pages mounted but hidden (`<Activity>`), so text assertions should filter `{ visible: true }`. Detail pages return real 404 statuses (Proxy checks the slug first), and `expectNotFound` asserts the status and the rendered page.
 - **Docker:** `npm run stack:up` runs the production image locally; `scripts/docker-smoke.sh` checks an image against a fresh empty database.
 - **Shell:** never run `pkill -f` / `pgrep -f` with a pattern that also appears in the same command; find the PID first, then kill it.

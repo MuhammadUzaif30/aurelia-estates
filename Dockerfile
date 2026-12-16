@@ -51,10 +51,13 @@ WORKDIR /app
 #   prisma db seed (local only)
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production PATH=/app/node_modules/.bin:$PATH
 # Same patching as runner: Debian security fixes, and no package manager (the base image's
-# bundled npm carries a vulnerable tar that no npm release has updated yet).
-# hadolint ignore=DL3005
+# bundled npm carries a vulnerable tar that no npm release has updated yet). openssl lets
+# the Prisma CLI detect libssl; without it every command warns "failed to detect the
+# libssl/openssl version". Unpinned on purpose: it must track Debian security updates.
+# hadolint ignore=DL3005,DL3008
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends openssl \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

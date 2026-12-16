@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createDraft, db, fixtureFile, formAlert, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
+import { AWS, createDraft, db, fixtureFile, formAlert, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-// Agent photos need LocalStack (npm run aws:up); runs locally, not in CI.
+// Agent and listing photos need LocalStack, so those tests are tagged @aws. Settings run
+// in `core`. Agents without photos are covered by no-build-data.spec.ts in core.
 
 test.describe.configure({ mode: "serial" });
 
@@ -25,7 +26,7 @@ test.afterAll(async () => {
 
 const photo = (page: Page) => page.getByTestId("agent-photo");
 
-test("create an agent, then upload, verify and replace their photo", async ({ page }) => {
+test("create an agent, then upload, verify and replace their photo", AWS, async ({ page }) => {
   await signInAsAdmin(page);
   await page.getByRole("link", { name: "Agents" }).first().click();
   await page.getByRole("link", { name: "New agent" }).click();
@@ -65,13 +66,13 @@ test("create an agent, then upload, verify and replace their photo", async ({ pa
   // Replacing deletes the old object
   await expect(input).toBeEnabled();
   await input.setInputFiles(await fixtureFile("hira-2.webp", { width: 900, height: 1200, format: "webp" }));
-  await expect.poll(async () => (await listKeys(`agents/${id}/`)).join(), { timeout: 20_000 }).toMatch(/\.webp$/);
-  expect(await listKeys(`agents/${id}/`)).toHaveLength(1);
+  // Wait for the old object's deletion too: the new key can appear before the old one goes
+  await expect.poll(() => listKeys(`agents/${id}/`), { timeout: 20_000 }).toEqual([expect.stringMatching(/\.webp$/)]);
   const { rows } = await db.query(`select "photoUrl" from "Agent" where id = $1`, [id]);
   expect(rows[0].photoUrl).toContain(".webp");
 });
 
-test("assign the agent to a listing and see them on the public agents pages", async ({ page }) => {
+test("assign the agent to a listing and see them on the public agents pages", AWS, async ({ page }) => {
   await signInAsAdmin(page);
   const title = `Agent Test Villa ${run}`;
   const draft = await createDraft(page, title);
@@ -125,7 +126,7 @@ test("edit settings and see the new phone and WhatsApp on the site", async ({ pa
   await expect(page.getByText(/^Saved\./)).toBeVisible();
 });
 
-test("deleting an agent with listings leaves the listings live and unassigned", async ({ page }) => {
+test("deleting an agent with listings leaves the listings live and unassigned", AWS, async ({ page }) => {
   await signInAsAdmin(page);
   await page.goto(`/admin/agents/${agent.id}`);
   await expect(page.getByRole("region", { name: "Listings" })).toContainText(listing.title);

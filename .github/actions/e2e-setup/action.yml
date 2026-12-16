@@ -1,0 +1,42 @@
+name: E2E setup
+description: Install dependencies and the Playwright browser (cached), then migrate and seed the database.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: npm
+
+    - name: Install
+      shell: bash
+      run: npm ci
+
+    - name: Playwright version
+      id: pw
+      shell: bash
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    # Browsers are keyed on the Playwright version; the OS packages they need are
+    # installed every time (fast, and not cacheable in a useful way).
+    - name: Cache Playwright browser
+      id: pw-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+    - name: Install Playwright browser
+      if: steps.pw-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install --with-deps chromium
+
+    - name: Install Playwright system dependencies
+      if: steps.pw-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: npx playwright install-deps chromium
+
+    - name: Migrate and seed
+      shell: bash
+      run: npx prisma migrate deploy && npx prisma db seed

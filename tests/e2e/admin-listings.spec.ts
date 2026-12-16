@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { createDraft, db, expectNotFound, fixtureFile, formAlert, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
+import { AWS, createDraft, db, expectNotFound, fixtureFile, formAlert, insertPhoto, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-// Needs LocalStack (npm run aws:up) as well as the seeded database.
+// Tests tagged @aws upload through LocalStack (npm run aws:up); the rest need only the
+// seeded database and run in the `core` project on pull requests.
 
-test("a new listing is a draft until it has a photo and is published", async ({ page }) => {
+test("a new listing is a draft until it has a photo and is published", AWS, async ({ page }) => {
   const title = `E2E Villa ${uid()}`;
   await signInAsAdmin(page);
 
@@ -62,6 +63,48 @@ test("a new listing is a draft until it has a photo and is published", async ({ 
     // Scoped to the table: Next's route announcer can still read the old page title (the listing's name)
     await expect(page.getByRole("table").getByText(title)).toHaveCount(0);
     expect(await listKeys(`listings/${id}/`)).toEqual([]);
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});
+
+// Core twin of the test above: the same draft → publish → unpublish → delete lifecycle,
+// with the photo stored directly instead of uploaded, so it runs without LocalStack.
+test("a draft with a stored photo is published, unpublished and deleted", async ({ page }) => {
+  const title = `E2E Core Villa ${uid()}`;
+  await signInAsAdmin(page);
+  const { id, slug } = await createDraft(page, title);
+
+  try {
+    await expectNotFound(page, `/properties/${slug}`);
+
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect(formAlert(page)).toContainText("Add at least one photo");
+
+    await insertPhoto(id);
+    await page.reload();
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+
+    // Live on the very first request (updateTag plus the Proxy cache cleared by the write)
+    const res = await page.goto(`/properties/${slug}`);
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+    await expect(page.getByText("PKR 8.5 Crore").first()).toBeVisible();
+    await page.goto(`/properties?q=${encodeURIComponent(title)}`);
+    await expect(page.getByRole("heading", { level: 3, name: title }).filter({ visible: true })).toBeVisible();
+
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByRole("button", { name: "Unpublish" }).click();
+    await expect(page.getByText("Unpublished. The listing is now a draft.")).toBeVisible();
+    await expectNotFound(page, `/properties/${slug}`);
+
+    await page.goto(`/admin/listings/${id}`);
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "Delete listing" }).click();
+    await expect(page).toHaveURL(/\/admin\/listings\?deleted=1$/);
+    expect((await db.query(`SELECT count(*)::int AS n FROM "Property" WHERE id = $1`, [id])).rows[0].n).toBe(0);
   } finally {
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }

@@ -50,6 +50,56 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Browser tests without AWS: everything except tests tagged @aws (see playwright.config.ts).
+  # Needs no secrets, so it is safe on pull requests from forks. The full suite, with
+  # LocalStack, runs in e2e-full.yml on main, nightly and on demand.
+  e2e-core:
+    name: E2E (core, no AWS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aurelia
+          POSTGRES_PASSWORD: aurelia
+          POSTGRES_DB: aurelia
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aurelia -d aurelia"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://aurelia:aurelia@localhost:5432/aurelia?schema=public
+      # Throwaway CI-only values, not secrets
+      SESSION_SECRET: ci-only-session-secret-0123456789abcdef
+      IP_HASH_SALT: ci-only-ip-hash-salt
+      NEXT_TELEMETRY_DISABLED: "1"
+      # No media storage; email goes to a closed port, so it fails fast in the background
+      # and never reaches real AWS
+      AWS_ENDPOINT_URL: http://127.0.0.1:1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/e2e-setup
+
+      - name: Playwright (core)
+        run: npx playwright test --project=core
+
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-core-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   docker:
     name: Docker image (lint, build, scan, smoke test)
     runs-on: ubuntu-latest
