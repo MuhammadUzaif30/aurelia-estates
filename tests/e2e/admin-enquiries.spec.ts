@@ -154,13 +154,15 @@ test("the admin finds the enquiry, updates its status and notes, and marks the l
   // The very first load must show it: availability is read fresh on every request (issue #9)
   await site.goto(`/properties/${listing.slug}`);
   await expect(site.locator("main").getByText("Sold", { exact: true }).first()).toBeVisible();
-  await expect(site.getByText("This home has found its owner.")).toBeVisible();
+  // Scoped to <main>: while streaming, React briefly holds a second, hidden copy of the
+  // panel outside it before swapping it in
+  await expect(site.locator("main").getByText("This home has found its owner.")).toBeVisible();
 
   await reloaded.getByTestId("deal-status").getByRole("button", { name: "Mark as available again" }).click();
   await expect(reloaded.getByTestId("deal-status")).toContainText("Listing status: Available");
   await site.reload();
   await expect(site.locator("main").getByText("For sale", { exact: true }).first()).toBeVisible();
-  await expect(site.getByText("Arrange a private viewing")).toBeVisible();
+  await expect(site.locator("main").getByText("Arrange a private viewing")).toBeVisible();
   await site.close();
 });
 

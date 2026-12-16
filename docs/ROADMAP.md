@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-16 (phase 6a merged as #12; 6b in review)_
+_Last updated: 2026-12-16 (phase 6 done: 6a #12, 6b #17, wrap-up; phase 7 next)_
 
 ## Status at a glance
 
@@ -18,7 +18,7 @@ _Last updated: 2026-12-16 (phase 6a merged as #12; 6b in review)_
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
-| 6 | Tests, Dockerfile, health endpoint | 🟨 6a merged (#12: build without a database, Docker, health); 6b in review (e2e in CI) |
+| 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
@@ -214,7 +214,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **Unit:** build guard, slug presence cache (TTLs, LRU eviction, fail open on error and on timeout), CSP, media URL.
     - **e2e:** `not-found.spec.ts` checks first-request 404s for unknown, invalid and draft slugs, 200s for live ones, and client-side navigation and prefetch to a missing slug. `expectNotFound` now asserts the status code.
 
-### 6b: e2e coverage and CI (in review)
+### 6b: e2e coverage and CI (merged, PR #17)
 - **Two Playwright projects over the same specs.** `core` excludes tests tagged `@aws` and runs on every PR with no secret; `full` runs everything with LocalStack. Tags are per test (`{ tag: "@aws" }`, the `AWS` helper), so a spec keeps whatever doesn't touch AWS in core. 13 of 47 tests are `@aws`: all of `admin-media` and `admin-enquiries` (they assert uploads and emails), the upload paths in `admin-listings` and `admin-agents-settings`.
 - **Core stand-ins for AWS.** `insertPhoto` gives a listing a stored photo row (a seed Unsplash URL, so deleting it touches no bucket). A new core test runs the full listing lifecycle with it (draft 404, refused without a photo, publish → 200 on the first request, unpublish → 404, delete).
 - **New core specs:**
@@ -224,9 +224,15 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - `no-build-data`: the prerendered build output contains no listing, advisor or settings text from the database; a listing published and an advisor created after the build render on the first visit and appear in their lists; a deleted advisor 404s at once.
 - **`ci.yml` `e2e-core` job:** a Postgres service, migrate + seed, then `--project=core`. Email goes to a closed port, so it fails fast in the background and never reaches real AWS. Shared setup lives in `.github/actions/e2e-setup` (npm ci, the Chromium download cached on the Playwright version, migrate + seed).
 - **`e2e-full.yml`:** push to main, nightly (02:17 UTC) and manual dispatch; never `pull_request` or `pull_request_target`. `permissions: contents: read`; `LOCALSTACK_AUTH_TOKEN` is set only on the step that starts LocalStack. Postgres and LocalStack come from `docker-compose.yml`, so CI uses the same LocalStack init script as local runs. On failure: LocalStack logs, the report and traces as an artifact, and a `report-failure` job (the only one with `issues: write`) opens or comments on an `e2e-full` issue. README badges show both workflows.
-- **LocalStack image caching:** not cached yet. The image is 1.6 GB unpacked; the pull is a separate step so its time is visible, and a `docker save` cache only goes in if restoring beats that pull on the first runs.
+- **LocalStack image caching:** not needed. On the first run on main, pulling Postgres and LocalStack took 11 s, which a cache restore plus `docker load` of 1.6 GB can't beat.
 - **Prisma OpenSSL warning:** only the Prisma CLI in `tools` printed it (the app uses the pg driver adapter and never checks). `tools` now installs `openssl`.
-- `workflow_dispatch` only works once a workflow is on the default branch, so `e2e-full` first runs on the merge of this PR.
+- **First runs on main:** `e2e-full` 5m06s (60 s setup, 3m16s for 47 tests); CI's longest job is `docker` at about 6–7 min.
+
+### Phase 6 wrap-up
+- **Flaky test:** the "marks the listing sold" check matched two copies of the sold panel: React briefly holds the streamed panel in a hidden container outside `<main>` before swapping it in. Assertions on streamed text are now scoped to `<main>`.
+- **`e2e-core` runs in the Playwright container** (`mcr.microsoft.com/playwright`, tag matching `@playwright/test`, checked by the setup action). Its first run on main spent 9 minutes on `playwright install --with-deps` while an Ubuntu mirror crawled; the image ships Chromium and its packages, so no apt step remains. `e2e-full` stays on the runner because it needs Docker for LocalStack; it runs on main and nightly, so nobody waits on it.
+- **Docs-only changes skip the heavy jobs.** A `changes` job diffs the push or PR; if only `docs/` or Markdown changed, `docker` and `e2e-core` are skipped (lint, types, unit tests and build still run). `e2e-full` ignores docs-only pushes; the nightly run still happens.
+- **Kept as is:** the Docker job (it proves the image builds without a database and passes Trivy, and runs alongside the other jobs) and the nightly full run (it catches drift in LocalStack and dependencies).
 
 ### Carried into phase 8
 - **Cache consistency across several ECS tasks (issue #9).** Each task has its own in-memory `"use cache"` data, ISR cache and slug-presence LRU, and `updateTag` from an admin action reaches only the task that handled it. Choose one of:
@@ -237,7 +243,6 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
 - **Only `/api/health` is public.** Block `/api/health/db` at the ALB listener rule or the WAF; it is for internal deploy gates and compose only.
 
 ## Later phases
-- **6. Tests and packaging:** Vitest (unit), Playwright (end-to-end: search, enquiry, admin upload), a multi-stage Dockerfile, a full local stack in compose, and a `/api/health` endpoint.
 - **7. Terraform bootstrap:** remote state bucket and lock, a GitHub OIDC deploy role, AWS Budgets alerts at $10, $25 and $50, and cost-anomaly detection.
 - **8. Terraform modules:** network → ECR → RDS → ECS Fargate + ALB → S3 + CloudFront + WAF → observability (CloudWatch, X-Ray).
   - **Media bucket:** private, with block-public-access on, read only through CloudFront Origin Access Control. `S3_PUBLIC_URL` = the CloudFront URL. Public-read exists only in the LocalStack init script.
