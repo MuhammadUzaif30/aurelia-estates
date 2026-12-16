@@ -32,6 +32,16 @@ export function parseInboxQuery(sp: Record<string, string | string[] | undefined
 
 export type InboxQuery = ReturnType<typeof parseInboxQuery>;
 
+/**
+ * Inbox order: newest first, in "All" and in every status tab, the same as the
+ * dashboard's latest enquiries (so a lead keeps its place wherever it's seen).
+ * New leads stand out by their badge and the "New" tab instead. The id breaks ties
+ * so paging is stable.
+ */
+export function inboxOrderBy() {
+  return [{ createdAt: "desc" as const }, { id: "desc" as const }];
+}
+
 /** Inbox URL keeping the current filters; `patch` overrides individual params. */
 export function inboxHref(q: InboxQuery, patch: Partial<InboxQuery> = {}): string {
   const next = { ...q, ...patch };

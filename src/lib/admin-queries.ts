@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { INBOX_PAGE_SIZE, type InboxQuery } from "@/lib/enquiry-schema";
+import { INBOX_PAGE_SIZE, inboxOrderBy, type InboxQuery } from "@/lib/enquiry-schema";
 import { prisma } from "@/lib/prisma";
 
 // Admin reads: uncached on purpose (admins must see their own writes, drafts included).
@@ -76,8 +76,7 @@ export async function getInbox(query: InboxQuery) {
     prisma.enquiry.count({ where }),
     prisma.enquiry.findMany({
       where,
-      // Enum order puts NEW first, then newest first within each status
-      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      orderBy: inboxOrderBy(),
       skip: (query.page - 1) * INBOX_PAGE_SIZE,
       take: INBOX_PAGE_SIZE,
       select: {

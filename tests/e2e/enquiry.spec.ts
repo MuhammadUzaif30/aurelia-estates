@@ -108,3 +108,31 @@ test("one IP can send at most 5 enquiries an hour", async ({ page }) => {
     await db.query(`DELETE FROM "Enquiry" WHERE "ipHash" = $1`, [ipHash]);
   }
 });
+
+test("the inbox lists newest first and the dashboard shows Pakistan time", async ({ page }) => {
+  const tag = uid();
+  const id = (n: string) => `e2eorder${tag}${n}`.replace(/[^a-z0-9]/g, "").padEnd(24, "0").slice(0, 32);
+  // An older NEW lead and a newer one already contacted: the newer one must come first.
+  // The newer one is far in the future so it is also the dashboard's latest enquiry.
+  await db.query(
+    `INSERT INTO "Enquiry" (id, name, email, phone, message, status, "emailStatus", "createdAt", "updatedAt") VALUES
+       ($1, $3, $4, '0300 1234567', 'Older', 'NEW', 'SENT', '2026-12-16T10:00:00Z', now()),
+       ($2, $5, $4, '0300 1234567', 'Newer', 'CONTACTED', 'SENT', '2099-12-16T18:37:00Z', now())`,
+    [id("a"), id("b"), `Older ${tag}`, `e2e-${tag}@example.com`, `Newer ${tag}`],
+  );
+  try {
+    await signInAsAdmin(page);
+    // 18:37 UTC is 23:37 in Islamabad, on the dashboard as in the inbox
+    const latest = page.getByRole("link", { name: new RegExp(`Newer ${tag}`) });
+    await expect(latest).toContainText("16 Dec, 23:37");
+
+    await page.goto(`/admin/enquiries?q=${encodeURIComponent(`e2e-${tag}@example.com`)}`);
+    const rows = page.getByRole("region", { name: "Enquiries" }).getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText(`Newer ${tag}`);
+    await expect(rows.nth(0)).toContainText("16 Dec, 23:37");
+    await expect(rows.nth(1)).toContainText(`Older ${tag}`);
+  } finally {
+    await db.query(`DELETE FROM "Enquiry" WHERE id = ANY($1)`, [[id("a"), id("b")]]);
+  }
+});

@@ -38,7 +38,7 @@ async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquirie
         intro={
           inbox.failedEmails > 0
             ? `${inbox.failedEmails} lead${inbox.failedEmails === 1 ? "" : "s"} got no email alert. Look for the “Email failed” badge.`
-            : "New leads come first. Every lead is emailed to the team as it arrives."
+            : "Newest first. Every lead is emailed to the team as it arrives."
         }
       />
 
