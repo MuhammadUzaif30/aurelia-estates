@@ -23,6 +23,8 @@ export function parseInboxQuery(sp: Record<string, string | string[] | undefined
   const page = Number.parseInt(one(sp.page), 10);
   const id = one(sp.id);
   return {
+    /** "problem": leads whose team alert failed or is stuck (see alertProblem). */
+    alert: one(sp.alert) === "problem" ? ("problem" as const) : undefined,
     status: (ENQUIRY_STATUSES as readonly string[]).includes(status) ? (status as EnquiryStatusValue) : undefined,
     q: one(sp.q).trim().slice(0, 100),
     page: Number.isFinite(page) && page > 0 ? Math.min(page, 10_000) : 1,
@@ -47,6 +49,7 @@ export function inboxHref(q: InboxQuery, patch: Partial<InboxQuery> = {}): strin
   const next = { ...q, ...patch };
   const params = new URLSearchParams();
   if (next.status) params.set("status", next.status);
+  if (next.alert) params.set("alert", next.alert);
   if (next.q) params.set("q", next.q);
   if (next.page > 1) params.set("page", String(next.page));
   if (next.id) params.set("id", next.id);

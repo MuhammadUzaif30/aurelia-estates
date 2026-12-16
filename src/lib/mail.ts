@@ -2,7 +2,14 @@ import "server-only";
 import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
 import { env } from "@/lib/env";
 import { log } from "@/lib/logger";
-import { emailStatusAfter, renderAdminAlert, renderAutoReply, resolveNotifyAddress, type EmailContent } from "@/lib/mail-templates";
+import {
+  emailStatusAfter,
+  renderAdminAlert,
+  renderAutoReply,
+  resolveNotifyAddress,
+  STALE_PENDING_MS,
+  type EmailContent,
+} from "@/lib/mail-templates";
 import { prisma } from "@/lib/prisma";
 
 // Enquiry email via SES v2 (LocalStack locally). Callers run this inside after(),
@@ -84,6 +91,29 @@ export async function sendAdminAlert(enquiryId: string): Promise<"SENT" | "FAILE
   if (status === "SENT") log.info("mail.alert_sent", { enquiryId });
   else log.error("mail.alert_failed", { enquiryId, error });
   return status;
+}
+
+/**
+ * Retries the team alert for a failed or stuck enquiry, never twice at once: the row is
+ * first claimed with a conditional update (FAILED, or PENDING untouched for
+ * STALE_PENDING_MS, becomes PENDING now). Two concurrent retries can't both win the
+ * claim, and a SENT alert can never be claimed. "BUSY" means nothing was sent.
+ *
+ * Limit: if SES accepts the message but recording the result then fails, the row stays
+ * PENDING and could be retried after STALE_PENDING_MS; the UI warns that a stuck alert
+ * may already have been sent.
+ */
+export async function retryAdminAlert(enquiryId: string): Promise<"SENT" | "FAILED" | "PENDING" | "SKIPPED" | "BUSY"> {
+  const now = new Date();
+  const claim = await prisma.enquiry.updateMany({
+    where: {
+      id: enquiryId,
+      OR: [{ emailStatus: "FAILED" }, { emailStatus: "PENDING", updatedAt: { lt: new Date(now.getTime() - STALE_PENDING_MS) } }],
+    },
+    data: { emailStatus: "PENDING", emailError: null, updatedAt: now },
+  });
+  if (claim.count !== 1) return "BUSY";
+  return sendAdminAlert(enquiryId);
 }
 
 /**

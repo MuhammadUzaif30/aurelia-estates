@@ -38,7 +38,11 @@ export function EnquiryUpdateForm({ id, status, notes }: { id: string; status: E
   );
 }
 
-export function RetryEmailButton({ id }: { id: string }) {
+/** The question asked before resending a stuck alert, which may already have gone out. */
+export const STUCK_RETRY_CONFIRM =
+  "This alert may already have been sent: the server stopped before recording the result. Send it again?";
+
+export function RetryEmailButton({ id, stuck = false }: { id: string; stuck?: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
   return (
@@ -46,12 +50,15 @@ export function RetryEmailButton({ id }: { id: string }) {
       <button
         type="button"
         disabled={pending}
-        onClick={() =>
+        onClick={() => {
+          if (stuck && !confirm(STUCK_RETRY_CONFIRM)) return;
           start(async () => {
-            const res = await retryEnquiryEmail(id);
-            setError(res.ok ? undefined : res.error);
-          })
-        }
+            let res = await retryEnquiryEmail(id, stuck);
+            // The alert got stuck after this page was rendered: ask now, then retry once
+            if (res.needsConfirm && confirm(STUCK_RETRY_CONFIRM)) res = await retryEnquiryEmail(id, true);
+            setError(res.ok || res.needsConfirm ? undefined : res.error);
+          });
+        }}
         className="text-brand underline-offset-4 hover:underline disabled:opacity-50"
       >
         {pending ? "Sending…" : "Retry email"}

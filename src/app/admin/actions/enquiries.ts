@@ -5,8 +5,8 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { DEAL_PROPERTY_STATUSES, updateEnquirySchema } from "@/lib/enquiry-schema";
 import { log } from "@/lib/logger";
-import { sendAdminAlert } from "@/lib/mail";
-import { canRetryAlert } from "@/lib/mail-templates";
+import { retryAdminAlert } from "@/lib/mail";
+import { alertProblem, canRetryAlert } from "@/lib/mail-templates";
 import { prisma } from "@/lib/prisma";
 
 export type EnquiryFormState = { message?: string; error?: string; fieldErrors?: Partial<Record<"status" | "notes", string>> };
@@ -35,17 +35,29 @@ export async function updateEnquiry(_prev: EnquiryFormState, formData: FormData)
   return { message: "Saved." };
 }
 
-export async function retryEnquiryEmail(id: string): Promise<{ ok: boolean; error?: string }> {
+export type RetryResult = { ok: boolean; error?: string; needsConfirm?: boolean };
+
+/**
+ * Resends a failed or stuck team alert. A stuck one (PENDING for 10+ minutes) may already
+ * have gone out, so it is only resent with confirmedStuck, after the admin agreed to that.
+ */
+export async function retryEnquiryEmail(id: string, confirmedStuck = false): Promise<RetryResult> {
   const admin = await requireAdmin();
   if (!z.cuid().safeParse(id).success) return { ok: false, error: "Invalid enquiry." };
-  const enquiry = await prisma.enquiry.findUnique({ where: { id }, select: { emailStatus: true } });
+  const enquiry = await prisma.enquiry.findUnique({ where: { id }, select: { emailStatus: true, updatedAt: true } });
   if (!enquiry) return { ok: false, error: "This enquiry no longer exists." };
-  if (!canRetryAlert(enquiry.emailStatus)) return { ok: false, error: "This alert doesn't need resending." };
+  if (!canRetryAlert(enquiry.emailStatus, enquiry.updatedAt, { confirmedStuck })) {
+    if (alertProblem(enquiry.emailStatus, enquiry.updatedAt) === "stuck") return { ok: false, needsConfirm: true };
+    refresh();
+    return { ok: false, error: "This alert doesn't need resending." };
+  }
 
-  const status = await sendAdminAlert(id);
+  const status = await retryAdminAlert(id);
   log.info("enquiry.alert_retried", { adminId: admin.id, enquiryId: id, status });
   refresh();
-  return status === "SENT" ? { ok: true } : { ok: false, error: "Sending failed again. Check the SES configuration." };
+  if (status === "SENT") return { ok: true };
+  if (status === "BUSY") return { ok: false, error: "This alert is already being sent." };
+  return { ok: false, error: "Sending failed again. Check the SES configuration." };
 }
 
 const dealSchema = z.object({ propertyId: z.cuid(), status: z.enum(DEAL_PROPERTY_STATUSES) });

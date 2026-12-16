@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alertProblem,
   canRetryAlert,
   emailStatusAfter,
   escapeHtml,
@@ -96,9 +97,27 @@ describe("email status transitions", () => {
     expect(emailStatusAfter("FAILED", "sent")).toBe("SENT");
     expect(emailStatusAfter("FAILED", "failed")).toBe("FAILED");
     expect(emailStatusAfter("SENT", "failed")).toBe("SENT");
-    expect(canRetryAlert("FAILED")).toBe(true);
-    expect(canRetryAlert("SENT")).toBe(false);
-    expect(canRetryAlert("PENDING")).toBe(false);
+    const now = new Date("2026-12-17T10:00:00Z");
+    const justNow = new Date("2026-12-17T09:59:00Z");
+    expect(canRetryAlert("FAILED", justNow, { now })).toBe(true);
+    expect(canRetryAlert("SENT", justNow, { now })).toBe(false);
+    expect(canRetryAlert("PENDING", justNow, { now })).toBe(false);
+  });
+
+  it("treats an alert PENDING for 10 minutes as stuck, retried only after confirming", () => {
+    const now = new Date("2026-12-17T10:00:00Z");
+    const fresh = new Date("2026-12-17T09:51:00Z");
+    const stale = new Date("2026-12-17T09:50:00Z");
+    expect(alertProblem("PENDING", fresh, now)).toBeNull();
+    expect(alertProblem("PENDING", stale, now)).toBe("stuck");
+    expect(alertProblem("FAILED", fresh, now)).toBe("failed");
+    expect(alertProblem("SENT", stale, now)).toBeNull();
+    // A stuck alert may already have gone out, so it needs the admin's confirmation
+    expect(canRetryAlert("PENDING", stale, { now })).toBe(false);
+    expect(canRetryAlert("PENDING", stale, { now, confirmedStuck: true })).toBe(true);
+    // Confirming never makes a sent or in-flight alert retryable
+    expect(canRetryAlert("SENT", stale, { now, confirmedStuck: true })).toBe(false);
+    expect(canRetryAlert("PENDING", fresh, { now, confirmedStuck: true })).toBe(false);
   });
 });
 

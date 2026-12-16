@@ -136,3 +136,40 @@ test("the inbox lists newest first and the dashboard shows Pakistan time", async
     await db.query(`DELETE FROM "Enquiry" WHERE id = ANY($1)`, [[id("a"), id("b")]]);
   }
 });
+
+test("failed and stuck alerts are flagged; a stuck one is only resent after confirming", async ({ page }) => {
+  const tag = uid();
+  const id = (n: string) => `e2ealert${tag}${n}`.replace(/[^a-z0-9]/g, "").padEnd(24, "0").slice(0, 32);
+  // FAILED: SES refused it. Stuck: still PENDING an hour later (the server stopped mid-way).
+  await db.query(
+    `INSERT INTO "Enquiry" (id, name, email, phone, message, "emailStatus", "emailError", "createdAt", "updatedAt") VALUES
+       ($1, $3, $5, '0300 1234567', 'x', 'FAILED', 'Throttling', now() - interval '2 hours', now() - interval '2 hours'),
+       ($2, $4, $5, '0300 1234567', 'x', 'PENDING', null, now() - interval '1 hour', now() - interval '1 hour')`,
+    [id("a"), id("b"), `Failed ${tag}`, `Stuck ${tag}`, `e2e-${tag}@example.com`],
+  );
+  try {
+    await signInAsAdmin(page);
+    await expect(page.getByText(/got no team alert email/)).toBeVisible();
+    await page.getByRole("link", { name: /^Review/ }).click();
+    await expect(page).toHaveURL(/alert=problem/);
+    const rows = page.getByRole("region", { name: "Enquiries" }).getByRole("listitem");
+    await expect(rows.filter({ hasText: `Failed ${tag}` })).toContainText("Email failed");
+    await expect(rows.filter({ hasText: `Stuck ${tag}` })).toContainText("Alert not sent");
+
+    await rows.filter({ hasText: `Stuck ${tag}` }).getByRole("link").click();
+    const detail = page.getByRole("article", { name: `Stuck ${tag}` });
+    await expect(detail).toContainText("The server stopped before this alert was sent");
+    // Declining the warning sends nothing and leaves the row as it was
+    let question = "";
+    page.once("dialog", async (d) => {
+      question = d.message();
+      await d.dismiss();
+    });
+    await detail.getByRole("button", { name: "Retry email" }).click();
+    await expect.poll(() => question).toContain("may already have been sent");
+    const row = (await db.query(`SELECT "emailStatus", "updatedAt" < now() - interval '30 minutes' AS untouched FROM "Enquiry" WHERE id = $1`, [id("b")])).rows[0];
+    expect(row).toEqual({ emailStatus: "PENDING", untouched: true });
+  } finally {
+    await db.query(`DELETE FROM "Enquiry" WHERE id = ANY($1)`, [[id("a"), id("b")]]);
+  }
+});
