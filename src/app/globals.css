@@ -184,6 +184,28 @@
   .eyebrow {
     @apply text-[0.72rem] font-medium tracking-[0.2em] text-subtle uppercase;
   }
+  /* Browser autofill: keep the theme's text colour instead of the browser's pale fill.
+     The fill change is delayed indefinitely, so each field keeps its own background
+     (the admin's canvas fields and the site's transparent ones alike). Separate rules:
+     a browser that doesn't know one of the selectors would drop the whole list. */
+  input:-webkit-autofill,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--contrast);
+    caret-color: var(--contrast);
+    transition:
+      background-color 0s 600000s,
+      color 0s 600000s;
+  }
+  input:autofill,
+  textarea:autofill,
+  select:autofill {
+    -webkit-text-fill-color: var(--contrast);
+    caret-color: var(--contrast);
+    transition:
+      background-color 0s 600000s,
+      color 0s 600000s;
+  }
   /* Pages with a sticky save bar: a focused field is scrolled clear of it (WCAG 2.4.11) */
   html:has([data-save-bar]) {
     scroll-padding-bottom: 9rem;
