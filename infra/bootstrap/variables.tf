@@ -10,10 +10,20 @@ variable "region" {
   default     = "ap-southeast-2"
 }
 
-variable "github_repository" {
-  description = "owner/name of the repository whose workflows may assume the CI roles."
+variable "github_subject_prefix" {
+  description = <<-EOT
+    Start of the OIDC "sub" claim GitHub sends for this repository. It uses GitHub's
+    immutable form, owner@owner-id/repo@repo-id, so a renamed or re-created repository with the
+    same name can never assume the roles. Read it with:
+    gh api repos/OWNER/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix
+  EOT
   type        = string
-  default     = "MuhammadUzaif30/aurelia-estates"
+  default     = "repo:MuhammadUzaif30@264108234/aurelia-estates@1495231872"
+
+  validation {
+    condition     = can(regex("^repo:[^/@:]+@[0-9]+/[^/@:]+@[0-9]+$", var.github_subject_prefix))
+    error_message = "Use the immutable form repo:owner@id/name@id."
+  }
 }
 
 variable "alert_email" {

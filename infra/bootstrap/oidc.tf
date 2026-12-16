@@ -1,6 +1,6 @@
 locals {
   iam_prefix    = "arn:${data.aws_partition.current.partition}:iam::${var.account_id}"
-  repo_subject  = "repo:${var.github_repository}"
+  repo_subject  = var.github_subject_prefix
   boundary_name = "aurelia-ci-boundary"
   boundary_arn  = "${local.iam_prefix}:policy/${local.boundary_name}"
   ci_role_names = ["aurelia-gha-plan", "aurelia-gha-apply"]

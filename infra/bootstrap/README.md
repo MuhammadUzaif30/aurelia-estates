@@ -73,6 +73,9 @@ These are set from `terraform output`. None of them is a secret.
 
 ## Who can assume the roles
 
+GitHub sends this repository's subject in its immutable form, `repo:MuhammadUzaif30@264108234/aurelia-estates@1495231872:…` (owner and repository IDs), and the trust policies match exactly that.
+
+
 | Role | Trusted GitHub subjects |
 | --- | --- |
 | `aurelia-gha-plan` | pull requests and `main` |
