@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-17 (phase 6 done; phases 7 and 8 planned for ap-southeast-2)_
+_Last updated: 2026-12-17 (phase 6 done; admin review done, awaiting review; phases 7 and 8 under way in ap-southeast-2)_
 
 ## Status at a glance
 
@@ -19,6 +19,7 @@ _Last updated: 2026-12-17 (phase 6 done; phases 7 and 8 planned for ap-southeast
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
 | 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
+| — | Admin review (from a screenshot review of the admin) | 🟡 Group A done; B–D next |
 | 7 | Terraform bootstrap | 🟦 Planned (see "Next up"), region ap-southeast-2 |
 | 8 | Terraform modules (AWS infrastructure) | 🟦 Planned (see "Next up") |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
@@ -255,6 +256,23 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - a single app task.
   The slug-presence TTLs (60 s and 10 s) bound that cache's staleness either way.
 - **Only `/api/health` is public.** Block `/api/health/db` at the ALB listener rule or the WAF; it is for internal deploy gates and compose only.
+
+## Admin review (in progress)
+
+An outside review of the admin, made from screenshots, was checked against the code and the data. Every finding is in four groups, each checked by the owner before the next starts. Branch `phase-7/admin-review`. The dev database was backed up first (`~/aurelia-backups/`).
+
+### Group A: trust and data (done)
+- **Separate e2e database.** The suite used the development database, so 116 test enquiries had piled up there. It now uses `aurelia_e2e` on the same server (or `E2E_DATABASE_URL`). `tests/e2e/prepare-db.ts` runs first in the Playwright web-server command: it creates, migrates and reseeds the database, and clears `.next/server/route-cache`, because pages rendered at runtime embed row ids. The URL's database name must contain `e2e` and differ from `DATABASE_URL`'s. CI's setup action no longer seeds.
+- **Pakistan time everywhere.** The dashboard printed the server's zone (UTC). `formatDateTime` / `formatDateTimeShort` in `src/lib/format.ts` (Asia/Karachi) are the only date formatters; a unit test fails on any other `Intl.DateTimeFormat` in `src`.
+- **Inbox newest first** in every tab, as on the dashboard (`inboxOrderBy`).
+- **Live listings keep what publishing needs.** Saving a live listing runs `publishProblems` first (`liveSaveProblems`) and refuses without writing; drafts and unpublishing are never blocked. The dashboard lists live listings already missing details (read only).
+- **Alert problems.** A team alert still PENDING after 10 minutes is "stuck" (`alertProblem`). The inbox flags failed and stuck alerts and filters to them (`?alert=problem`); the dashboard warns. A retry first claims the row with a conditional `updateMany`, so concurrent retries send once and a SENT alert is never resent. A stuck alert may already have gone out, so resending it needs confirmation (checked on the server too). Remaining gap: if SES accepts but recording the result fails, the row is PENDING and could be resent after confirmation. SES bounce tracking (SNS) belongs to phase 8.
+- **`APP_ENV` and delivery checks.** Unset (= production) or `staging`: an https, non-local `SITE_URL` and a real `SES_FROM` are required, and reserved domains (`.example`, `.local`, `.test`, …, `src/lib/deliverability.ts`) are refused for `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL`. `APP_ENV=local` is the local stack (compose, the e2e server, the Docker smoke test) and is refused without `AWS_ENDPOINT_URL`, so it can't switch the checks off on AWS. `src/instrumentation.ts` validates at startup and exits on a bad config. Settings refuses a placeholder site email on a real deployment; the dashboard says where alerts go. **Phase 8:** don't set `APP_ENV=local` (or `AWS_ENDPOINT_URL`) in the task definition.
+
+### Next
+- **Group B (visual):** form polish, avatars (find the cause first), dark autofill, plain wording.
+- **Group C (listing form and type rules):** one table of which fields each property type uses, floor plan only for homes, status follows purpose, size sort (rule to be agreed), required markers, web-address redirects (migration), flow, publish checklist, map location, amenities.
+- **Group D (features):** enquiry CRM (migration), dashboard "needs attention", listings search.
 
 ## Next up: phases 7 and 8 on AWS
 
