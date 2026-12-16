@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 // (native selects, visible labels, inline errors) over the site's motion.
 
 export const controlClass =
-  "w-full border border-contrast/15 bg-canvas px-3 py-2.5 text-contrast transition-colors outline-none placeholder:text-subtle/70 focus:border-brand aria-invalid:border-destructive disabled:opacity-60";
+  "w-full border border-input bg-canvas px-3 py-2.5 text-contrast transition-colors outline-none placeholder:text-subtle focus:border-brand aria-invalid:border-destructive disabled:opacity-60";
 
 export function Field({
   label,
@@ -27,9 +27,9 @@ export function Field({
         {label}
       </label>
       {children}
-      {hint && !error && <p className="text-xs text-subtle">{hint}</p>}
+      {hint && !error && <p className="text-sm text-subtle">{hint}</p>}
       {error && (
-        <p id={`${name}-err`} className="text-xs text-destructive">
+        <p id={`${name}-err`} className="text-sm text-destructive">
           {error}
         </p>
       )}
@@ -75,6 +75,8 @@ export function Badge({ tone, children }: { tone: "brand" | "muted" | "alert"; c
 export const primaryButton =
   "inline-flex items-center justify-center gap-2 bg-brand px-5 py-2.5 text-sm font-medium text-canvas transition-colors hover:bg-contrast disabled:opacity-60";
 export const secondaryButton =
-  "inline-flex items-center justify-center gap-2 border border-contrast/20 px-5 py-2.5 text-sm font-medium text-contrast transition-colors hover:border-contrast/50 disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 border border-input px-5 py-2.5 text-sm font-medium text-contrast transition-colors hover:border-contrast disabled:opacity-60";
+/** A label styled as a secondary button around a visually hidden file input. */
+export const fileButton = `${secondaryButton} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand has-disabled:cursor-default has-disabled:opacity-60`;
 export const dangerButton =
   "inline-flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-60";

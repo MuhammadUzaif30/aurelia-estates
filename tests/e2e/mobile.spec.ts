@@ -76,3 +76,26 @@ test("a listing's enquiry form is reachable and usable by touch", MOBILE, async 
   expect(box.height).toBeGreaterThanOrEqual(24);
   expect(box.width).toBeGreaterThanOrEqual(24);
 });
+
+test("tabbing through the listing form never hides a field behind the save bar", MOBILE, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsAdmin(page);
+  await page.goto("/admin/listings/new");
+  await page.getByLabel("Title").focus();
+  const bar = page.locator("[data-save-bar]");
+  const hidden: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    const info = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      const barEl = document.querySelector("[data-save-bar]");
+      if (!el || !barEl || barEl.contains(el) || !el.closest("form")) return null;
+      const r = el.getBoundingClientRect();
+      return { name: el.getAttribute("name") ?? el.id, bottom: r.bottom, barTop: barEl.getBoundingClientRect().top };
+    });
+    if (!info) break; // reached the save bar's own buttons
+    if (info.bottom > info.barTop) hidden.push(`${info.name} (${Math.round(info.bottom)} > ${Math.round(info.barTop)})`);
+    await page.keyboard.press("Tab");
+  }
+  expect(hidden).toEqual([]);
+  await expect(bar).toBeVisible();
+});

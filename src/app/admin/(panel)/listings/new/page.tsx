@@ -26,7 +26,9 @@ async function NewListingPageContent() {
   return (
     <>
       <PageHeader title="New listing" intro="Saved as a draft. Add photos, then publish when it's ready." />
-      <ListingForm options={options} />
+      <div className="max-w-3xl">
+        <ListingForm options={options} />
+      </div>
     </>
   );
 }

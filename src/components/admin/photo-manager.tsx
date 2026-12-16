@@ -15,7 +15,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordi
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
 import { deleteImage, reorderImages, updateImageAlt } from "@/app/admin/actions/media";
-import { controlClass } from "@/components/admin/fields";
+import { controlClass, fileButton } from "@/components/admin/fields";
 import { uploadFile } from "@/components/admin/upload-client";
 import { UPLOAD_RULES } from "@/lib/upload-policy";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -101,12 +101,12 @@ export function PhotoManager({ propertyId, photos }: { propertyId: string; photo
         }}
         className={cn(
           "flex flex-col items-center justify-center gap-2 border border-dashed px-6 py-8 text-center transition-colors",
-          dragOver ? "border-brand bg-brand/5" : "border-contrast/20",
+          dragOver ? "border-brand bg-brand/5" : "border-input",
         )}
       >
         <p>Drop photos here, or</p>
-        <label className="cursor-pointer text-brand underline-offset-4 hover:underline">
-          choose files
+        <label className={fileButton}>
+          Choose photos
           <input
             ref={inputRef}
             type="file"
@@ -118,7 +118,7 @@ export function PhotoManager({ propertyId, photos }: { propertyId: string; photo
             onChange={(e) => e.target.files && void upload(e.target.files)}
           />
         </label>
-        <p className="text-xs text-subtle">
+        <p className="text-sm text-subtle">
           JPEG, PNG or WebP, at least {UPLOAD_RULES.photo.minWidth} px wide, up to {maxMb} MB each.
         </p>
       </div>
