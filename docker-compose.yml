@@ -75,6 +75,9 @@ services:
       - "${APP_PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgresql://aurelia:aurelia@db:5432/aurelia?schema=public
+      # The production image on your machine: localhost, LocalStack and test addresses are
+      # fine here. Never set APP_ENV=local on AWS (it's refused without AWS_ENDPOINT_URL).
+      APP_ENV: local
       SITE_URL: http://localhost:${APP_PORT:-3000}
       # LOCAL ONLY. Never use these values outside docker compose on your own machine:
       # production values come from AWS Secrets Manager (phase 8). Override them in .env.

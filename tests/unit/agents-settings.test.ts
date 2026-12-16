@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agentSchema, uniqueSlug } from "@/lib/agent-schema";
 import { formatPkPhone, parsePkPhone } from "@/lib/phone";
-import { settingsSchema } from "@/lib/settings-schema";
+import { settingsSchema, siteEmailError } from "@/lib/settings-schema";
 import { parseObjectKey, UPLOAD_RULES, verifyImage } from "@/lib/upload-policy";
 
 describe("parsePkPhone", () => {
@@ -96,5 +96,13 @@ describe("agent photo uploads", () => {
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     expect(verifyImage("agent", "jpeg", 100, png)).toMatchObject({ ok: false });
     expect(verifyImage("agent", "jpeg", UPLOAD_RULES.agent.maxBytes + 1, png)).toMatchObject({ ok: false, error: expect.stringContaining("5 MB") });
+  });
+});
+
+describe("site email deliverability", () => {
+  it("refuses a placeholder address only on a real deployment", () => {
+    expect(siteEmailError("hello@aurelia.example", true)).toMatch(/can't receive mail/);
+    expect(siteEmailError("hello@aurelia.example", false)).toBeUndefined();
+    expect(siteEmailError("team@aurelia-estates.pk", true)).toBeUndefined();
   });
 });

@@ -49,6 +49,7 @@ docker run -d --name "$RUN-app" --network "$NET" -p "127.0.0.1:$PORT:3000" \
   -e SESSION_SECRET=smoke-test-session-secret-0123456789abcdef \
   -e IP_HASH_SALT=smoke-test-ip-salt-0123 \
   -e SITE_URL="$BASE" \
+  -e APP_ENV=local -e AWS_ENDPOINT_URL=http://127.0.0.1:1 \
   -e S3_PUBLIC_URL=https://d111111abcdef8.cloudfront.net \
   "$APP_IMAGE" >/dev/null
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resolveDatabaseUrl } from "./database-url";
+import { isPlaceholderEmail, isPlaceholderHost } from "@/lib/deliverability";
 
 // Pure schema so it can be unit-tested; src/lib/env.ts applies it to process.env.
 
@@ -29,6 +30,17 @@ const optionalEmail = z
 
 const base = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  /**
+   * Where a production build runs. "local" is the local stack (npm run stack:up, the e2e
+   * server, the Docker smoke test): the production image on localhost with LocalStack and
+   * test addresses. Unset means production, so a forgotten value fails closed.
+   */
+  APP_ENV: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .pipe(z.enum(["local", "staging", "production"]).optional())
+    .optional(),
   /** Given directly, or built from DB_HOST and the other DB_* settings (see database-url.ts). */
   DATABASE_URL: z.string().min(1, "DATABASE_URL (or DB_HOST and the other DB_* settings) is required"),
   /** Public origin, used for sitemap.xml and robots.txt. */
@@ -58,7 +70,13 @@ const base = z.object({
 export type Env = Omit<z.infer<typeof base>, "SESSION_SECRET" | "IP_HASH_SALT"> & {
   SESSION_SECRET: string;
   IP_HASH_SALT: string;
+  /** Real deployment (production or staging): placeholder addresses and hosts are refused. */
+  STRICT_DELIVERY: boolean;
+  /** The production image running locally against LocalStack (APP_ENV=local). */
+  LOCAL_STACK: boolean;
 };
+
+const BUILD_PHASE = "phase-production-build";
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   let databaseUrl: string | undefined;
@@ -82,11 +100,38 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (prod && (!e.IP_HASH_SALT || e.IP_HASH_SALT.length < 16)) {
     problems.push("  IP_HASH_SALT: required in production, at least 16 characters");
   }
+
+  // APP_ENV=local switches off the delivery checks below, so it is only accepted with a
+  // LocalStack endpoint: a real AWS task never sets AWS_ENDPOINT_URL, so a copied
+  // APP_ENV=local can't quietly disable them there.
+  const localStack = e.APP_ENV === "local";
+  if (localStack && !e.AWS_ENDPOINT_URL) {
+    problems.push("  APP_ENV: \"local\" is only for the local stack and needs AWS_ENDPOINT_URL (LocalStack); unset it on AWS");
+  }
+
+  // `next build` runs with NODE_ENV=production and placeholder values; the running server checks.
+  const strict = prod && !localStack && source.NEXT_PHASE !== BUILD_PHASE;
+  if (strict) {
+    const site = new URL(e.SITE_URL);
+    if (!source.SITE_URL || isPlaceholderHost(site.hostname)) {
+      problems.push(`  SITE_URL: required in production, the public https origin (got ${source.SITE_URL ? site.origin : "nothing"})`);
+    } else if (site.protocol !== "https:") {
+      problems.push("  SITE_URL: must be https in production");
+    }
+    if (!source.SES_FROM || isPlaceholderEmail(e.SES_FROM)) {
+      problems.push("  SES_FROM: required in production, an address on the verified SES domain (placeholder domains can't send)");
+    }
+    if (e.ENQUIRY_NOTIFY_EMAIL && isPlaceholderEmail(e.ENQUIRY_NOTIFY_EMAIL)) {
+      problems.push("  ENQUIRY_NOTIFY_EMAIL: a placeholder address can never receive enquiry alerts");
+    }
+  }
   if (problems.length) throw new Error(`Invalid environment:\n${problems.join("\n")}`);
 
   return {
     ...e,
     SESSION_SECRET: e.SESSION_SECRET || DEV_SECRET,
     IP_HASH_SALT: e.IP_HASH_SALT || "local-dev-salt",
+    STRICT_DELIVERY: strict,
+    LOCAL_STACK: localStack,
   };
 }
