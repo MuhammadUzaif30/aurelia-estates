@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-15 (phase 5 complete: 5a–5e merged; phase 6 next)_
+_Last updated: 2026-12-16 (phase 6a in review; 6b next)_
 
 ## Status at a glance
 
@@ -18,7 +18,7 @@ _Last updated: 2026-12-15 (phase 5 complete: 5a–5e merged; phase 6 next)_
 | 4 | Animation pass | ✅ Done (4a + 4b) |
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
-| 6 | Tests, Dockerfile, health endpoint | ⬜ **Next up** (see below) |
+| 6 | Tests, Dockerfile, health endpoint | 🟨 6a in review (build without a database, Docker, health); 6b next (e2e in CI) |
 | 7 | Terraform bootstrap | ⬜ To do |
 | 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
@@ -92,7 +92,7 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
   - Checked: map, hero and 360° viewer show no CSP violations.
 - **Seed:** refuses an unset, default or short `SEED_ADMIN_PASSWORD` when `NODE_ENV=production`.
 - **Tests:** Vitest unit tests in `tests/unit/` (`npm test`). Playwright e2e tests in `tests/e2e/` (`npm run test:e2e`) build and run `next start` on port 3100 with `TRUST_PROXY_HOPS=1`, so each test gets its own IP; `E2E_SKIP_BUILD=1` reuses the last build.
-- **CI:** `.github/workflows/ci.yml` runs on PRs and on main: Postgres service, migrate + seed, lint, `next typegen` + tsc, unit tests, build. e2e joins CI in phase 6.
+- **CI:** `.github/workflows/ci.yml` runs on PRs and on main: lint, `next typegen` + tsc, unit tests, build. (Since 6a the build runs with no database; e2e joins CI in 6b.)
 - `src/lib/media.ts` `deleteMedia()` is the hook for removing S3 objects; it is wired to S3 in 5b.
 
 ### 5b: S3 photo and 360° uploads (merged, PR #7)
@@ -171,15 +171,63 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
 
 ### Carried forward from phase 5
 - **Issue #9:** after an admin edit, another visitor can get the old `"use cache"` data once (availability is already read uncached). Revisit in phase 8 with the production cache handler.
-- **e2e in CI:** e2e runs locally only (it needs LocalStack, which needs `LOCALSTACK_AUTH_TOKEN`). Decide in phase 6.
+- **e2e in CI:** decided in phase 6: core on PRs, full suite with LocalStack on main and nightly (6b).
 
-## Next up: phase 6 (tests and packaging)
-Start from an up-to-date `main` on a new branch. Already in place: Vitest (`tests/unit/`), Playwright (`tests/e2e/`, a production build on :3100), and CI for lint, types, unit tests and build.
-- **Dockerfile:** multi-stage (deps → build → a slim runtime on Next's standalone output), running as a non-root user, with the Prisma client generated at build time. Migrations run as a separate step, not on start-up.
-- **Compose:** the full local stack (app + Postgres + LocalStack) with `docker compose up`; the app talks to the other services over the compose network.
-- **`/api/health`:** liveness plus a database check, uncached, for the ALB and ECS health checks in phase 8.
-- **e2e:** add specs for public search and filters, and for the enquiry path from a listing page. Decide whether CI runs e2e: either the LocalStack token as a repo secret, or a CI project that skips the upload and SES specs.
+## Phase 6: tests and packaging
 
+Two PRs. Owner decisions: the build never reads the database, one image is promoted unchanged through every environment, and there is no public revalidation endpoint. PRs run a `core` Playwright project that needs no secret; the full suite, with LocalStack, runs on main and nightly.
+
+### 6a: build without a database, Docker, health (in review)
+- **No database at build time.** Before 6a, `next build` prerendered listings, advisors, settings and stats from the database, so CI had to seed Postgres before building and an image would have shipped demo content.
+    - Listing and advisor pages: `generateStaticParams` returns one placeholder (`__build-placeholder__`, always a 404), because cacheComponents needs at least one param. Real slugs render on their first request and are then cached by the tagged `"use cache"` reads (ISR upgrade).
+    - Home (featured, stats, testimonials), `/properties` filter options, the `/agents` grid, about stats, contact channels, and the header and footer settings render inside Suspense after `connection()`. They stream into the same response from the runtime cache; the rest of each page stays in the static shell.
+    - `sitemap.xml` is generated per request.
+    - **Guard:** a Prisma query extension (`src/lib/build-guard.ts`) throws during `phase-production-build`, so a future build-time read fails the build loudly. CI builds with an unreachable `DATABASE_URL`.
+- **Trade-offs accepted:**
+    - the sections above render on each request (from cached data, no database hit while cached), and those pages' HTML is `private, no-store`, so CloudFront won't cache it in phase 8 (static assets still cache);
+    - prefetched shells show skeletons sized like the content;
+    - the first visit to each listing after a deploy pays one render per task.
+    - SEO is unchanged: content is in the server HTML, and metadata is blocked into `<head>` for bots.
+- **Real 404s.** With Cache Components a page's own `notFound()` runs after the shell has streamed with a 200, so the first request for an unknown slug got a soft 404 (and every random slug wrote a 404 page into the ISR cache).
+    - `src/proxy.ts` checks `/properties/:slug` and `/agents/:slug` before rendering, with an indexed lookup in `src/lib/slug-presence.ts`. Unknown and draft slugs are rewritten to the prerendered placeholder with status 404, identical for both cases, and nothing new is cached.
+    - **Cache:** a bounded in-process LRU (1000 entries; hits 60 s, misses 10 s), cleared by listing and agent admin writes in the same process. Slugs that can't be valid skip the lookup.
+    - **Fail open:** lookups time out after 1.5 s, and any error lets the request through, so the page's `notFound()` is the backstop.
+    - **Staleness window:** on another task (phase 8, several ECS tasks), a newly published listing can 404 for up to 10 s, and an unpublished one can still pass Proxy for up to 60 s, where the page's own `notFound()` then gives a soft 404.
+- **Runtime CSP, fixed image patterns.**
+    - The Content-Security-Policy is built per request in Proxy from runtime env (`src/lib/csp.ts`); the other security headers stay in `next.config.ts`.
+    - `images.remotePatterns` is fixed (Unsplash, `**.cloudfront.net`) and `dangerouslyAllowLocalIP` is gone. Plain-http LocalStack media is rendered unoptimized through `MediaImage`.
+    - Nothing environment-specific is in the build. **Phase 9 note:** a custom media domain (not `*.cloudfront.net`) needs adding to `remotePatterns`.
+- **Health:** `GET /api/health` is liveness only (no database). `GET /api/health/db` runs `SELECT 1` with a 2 s timeout and returns 503 `{"status":"error","db":"unavailable"}` with no details. Both are `no-store`.
+- **Dockerfile:** `deps` → `builder` → `tools` / `runner`, on `node:22-bookworm-slim` pinned by digest.
+    - **runner:** standalone output, Debian security updates applied at build (the base image lagged fixable HIGH CVEs in zlib, util-linux and shadow), uid 1000, no npm/yarn/corepack, writable only `.next/cache` and `.next/server/route-cache` (works with a read-only root plus tmpfs), and a `HEALTHCHECK` on `/api/health`. About 425 MB.
+    - **tools:** one-off tasks only (migrate, bootstrap, reconcile, local seed).
+    - **Build:** placeholder env is set only inside the build `RUN`; `.dockerignore` keeps `.env*` out, and standalone `.env` copies are deleted.
+- **Compose:** `migrate` (tools) runs after `db` is healthy, and `app` (runner) starts after it.
+    - **Hardening:** a read-only root, tmpfs caches, `cap_drop: ALL` and `no-new-privileges`.
+    - **LocalStack:** reached through the network alias `localhost.localstack.cloud`, which the host resolves to 127.0.0.1, so one URL works for the browser and the container. Optional without a token.
+    - **npm scripts:** `stack:up`, `stack:seed`, `stack:bootstrap`, `stack:down`.
+- **CI:**
+    - The `check` job has no Postgres.
+    - The new `docker` job runs hadolint, builds both targets with the GHA cache, then runs Trivy: gating (fixable CRITICAL/HIGH) on `runner`, report only on `tools`. Then `scripts/docker-smoke.sh` runs against a fresh empty database. It checks health, that no demo content shows, real 404s, the runtime CSP, the non-root user, and that `/api/health/db` returns 503 after the database stops.
+    - `.github/dependabot.yml` updates npm (minor/patch grouped), GitHub Actions and the Docker base digest weekly. Third-party actions are pinned by SHA.
+- **Tests:**
+    - **Unit:** build guard, slug presence cache (TTLs, LRU eviction, fail open on error and on timeout), CSP, media URL.
+    - **e2e:** `not-found.spec.ts` checks first-request 404s for unknown, invalid and draft slugs, 200s for live ones, and client-side navigation and prefetch to a missing slug. `expectNotFound` now asserts the status code.
+
+### 6b: e2e coverage and CI (next)
+- Playwright projects: `core` (no `@aws` tag; PRs) and `full` (everything). Tag tests that need S3 or SES with `@aws` at test level; core publishes listings with a photo row inserted directly.
+- New specs: public search and filters, the enquiry path from a listing page (validation, success, honeypot, rate limit), health endpoints, and a listing created after the build rendering on its first visit.
+- `ci.yml` gets an `e2e-core` job (Postgres, migrate + seed, cached Playwright browsers, artifacts only on failure).
+- **`e2e-full.yml`:** push to main, nightly and manual dispatch; never `pull_request`, so `LOCALSTACK_AUTH_TOKEN` never reaches forks. LocalStack image caching only if it beats a pull. Failures open (or comment on) an `e2e-full` issue, and the README carries a status badge.
+- Report both workflows' run times.
+
+### Carried into phase 8
+- **Cache consistency across several ECS tasks (issue #9).** Each task has its own in-memory `"use cache"` data, ISR cache and slug-presence LRU, and `updateTag` from an admin action reaches only the task that handled it. Choose one of:
+    - a short `cacheLife` for public data;
+    - a shared `cacheHandlers` backend (for example Redis/ElastiCache) with `refreshTags()` for tag invalidation across tasks;
+    - a single app task.
+  The slug-presence TTLs (60 s and 10 s) bound that cache's staleness either way.
+- **Only `/api/health` is public.** Block `/api/health/db` at the ALB listener rule or the WAF; it is for internal deploy gates and compose only.
 
 ## Later phases
 - **6. Tests and packaging:** Vitest (unit), Playwright (end-to-end: search, enquiry, admin upload), a multi-stage Dockerfile, a full local stack in compose, and a `/api/health` endpoint.
@@ -192,6 +240,8 @@ Start from an up-to-date `main` on a new branch. Already in place: Vitest (`test
   - **SES:** verified domain with DKIM/SPF/DMARC, production access (out of the sandbox), `ses:SendEmail` for the app role.
   - **First admin:** run `npm run admin:bootstrap` as a one-off ECS task with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from Secrets Manager, never `db:seed` (see README, "Admin access").
   - **App config:** `TRUST_PROXY_HOPS=1` behind the ALB; `SESSION_SECRET` and `IP_HASH_SALT` come from Secrets Manager.
+  - **Health:** the ALB target group checks `/api/health`; block `/api/health/db` from the internet (listener rule or WAF).
+  - **Caching across tasks:** see "Carried into phase 8" under phase 6.
 - **9. GitHub Actions:**
   - CI: lint, types, tests, checkov, tflint, Trivy;
   - deploy to staging;
@@ -229,4 +279,5 @@ npm run admin:bootstrap          # create the admin from SEED_ADMIN_* without to
 - **Screenshots:** use Playwright (`@playwright/test` is installed); test at 390, 820, 1024 and 1440px widths, in both themes.
 - **Route types:** after adding routes, run `npx next typegen` before `tsc` (CI does this).
 - **e2e gotcha:** cacheComponents keeps earlier pages mounted but hidden (`<Activity>`), so text assertions should filter `{ visible: true }`. Streamed 404s return HTTP 200, so assert the rendered 404 instead of the status code.
+- **Docker:** `npm run stack:up` runs the production image locally; `scripts/docker-smoke.sh` checks an image against a fresh empty database.
 - **Shell:** never run `pkill -f` / `pgrep -f` with a pattern that also appears in the same command; find the PID first, then kill it.

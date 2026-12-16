@@ -16,6 +16,23 @@ npm run dev                       # http://localhost:3000, admin at /admin
 
 Checks: `npx tsc --noEmit`, `npm run lint`, `npm test` (unit), `npm run test:e2e` (Playwright, needs the database and LocalStack).
 
+## Run it in Docker
+
+The production image runs the whole stack locally: Postgres, LocalStack, a one-off migration, then the app on http://localhost:3000.
+
+```bash
+npm run stack:up          # build the images, migrate, start; waits until the app is healthy
+npm run stack:seed        # demo content and the local admin (wipes content), or…
+npm run stack:bootstrap   # …only the admin, for an empty site
+docker compose stop app   # stop the app; db and LocalStack keep running for `npm run dev`
+```
+
+- **Two images from one Dockerfile.** `runner` (the default) is the web app: Next.js standalone output, non-root (uid 1000), with no npm or yarn, and it works with a read-only root filesystem. `tools` is **for one-off tasks only** (`prisma migrate deploy`, `admin:bootstrap`, `media:reconcile`, and `db:seed` locally). It has the full `node_modules` and is never run as a service. Migrations are a separate step, never run on start-up.
+- **Built once, configured at run time.** The build needs no database and no secrets: content renders on request and is cached, and the CSP and media origins come from the environment the container runs in. The same image is promoted from environment to environment.
+- **Secrets.** The `SESSION_SECRET` / `IP_HASH_SALT` defaults in `docker-compose.yml` are for local use only. In production they come from AWS Secrets Manager.
+- **Health.** `GET /api/health` is liveness (no database), for the load balancer and the container `HEALTHCHECK`. `GET /api/health/db` checks the database (503 when it's unreachable) and is for deploy gates and compose only; it is not meant to be public.
+- **Smoke test.** `scripts/docker-smoke.sh` runs the image against a fresh, empty database. CI runs it on every PR, along with hadolint and a Trivy scan: the scan fails the build on fixable critical or high CVEs in `runner`, and only reports on `tools`.
+
 ## Admin access
 
 There is a single admin role; accounts are created from the command line, never from the site.
