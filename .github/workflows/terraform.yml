@@ -48,7 +48,7 @@ jobs:
         run: |
           docker run --rm -e GITHUB_TOKEN -v "$PWD:/data" -w "/data/${{ matrix.stack }}" --entrypoint sh \
             ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc \
-            sh -c 'tflint --init --config /data/infra/.tflint.hcl && tflint --config /data/infra/.tflint.hcl --format compact'
+            -c 'tflint --init --config /data/infra/.tflint.hcl && tflint --config /data/infra/.tflint.hcl --format compact'
 
       - name: checkov
         run: |
