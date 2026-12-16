@@ -16,16 +16,20 @@ import { VirtualTour } from "@/components/property/virtual-tour";
 import { Reveal, SplitReveal } from "@/components/motion/reveal";
 import { cn } from "@/lib/utils";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
-import { getPropertyAvailability, getPropertyBySlug, getPropertySlugs, getSimilarProperties } from "@/lib/queries";
+import { getPropertyAvailability, getPropertyBySlug, getSimilarProperties } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
+import { BUILD_PLACEHOLDER_SLUG } from "@/lib/build-placeholder";
 
+// The build never reads the database (see docs/ROADMAP.md, phase 6). One placeholder
+// satisfies cacheComponents' build-time validation; real listings render on their first
+// request, are cached by the tagged "use cache" reads, and are then served as static.
 export async function generateStaticParams() {
-  const slugs = await getPropertySlugs();
-  return slugs.map((slug) => ({ slug }));
+  return [{ slug: BUILD_PLACEHOLDER_SLUG }];
 }
 
 export async function generateMetadata(props: PageProps<"/properties/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
+  if (slug === BUILD_PLACEHOLDER_SLUG) return { title: "Property not found" };
   const p = await getPropertyBySlug(slug);
   if (!p) return { title: "Property not found" };
   return {
@@ -35,23 +39,26 @@ export async function generateMetadata(props: PageProps<"/properties/[slug]">): 
   };
 }
 
-export default function PropertyPage(props: PageProps<"/properties/[slug]">) {
+// Existence is decided here, outside any Suspense boundary, so an unknown or draft slug
+// gets a real 404 status before anything streams.
+export default async function PropertyPage(props: PageProps<"/properties/[slug]">) {
+  const { slug } = await props.params;
+  if (slug === BUILD_PLACEHOLDER_SLUG) notFound();
+  const p = await getPropertyBySlug(slug);
+  if (!p) notFound();
+
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-28 md:px-10">
       <Link href="/properties" className="inline-flex items-center gap-2 text-sm text-subtle transition-colors hover:text-brand">
         <ArrowLeft className="size-4" /> All properties
       </Link>
-      <Suspense fallback={<DetailSkeleton />}>
-        <PropertyDetail params={props.params} />
-      </Suspense>
+      <PropertyDetail p={p} />
     </main>
   );
 }
 
-async function PropertyDetail({ params }: Pick<PageProps<"/properties/[slug]">, "params">) {
-  const { slug } = await params;
-  const p = await getPropertyBySlug(slug);
-  if (!p) notFound();
+function PropertyDetail({ p }: { p: NonNullable<Awaited<ReturnType<typeof getPropertyBySlug>>> }) {
+  const slug = p.slug;
 
   const price = formatPrice(p.priceCents, p.currency, p.purpose);
   const specs = [
@@ -235,15 +242,5 @@ async function Similar({ id, type, purpose }: { id: string; type: string; purpos
       </div>
       <PropertyGrid properties={similar} className="mt-10" />
     </section>
-  );
-}
-
-function DetailSkeleton() {
-  return (
-    <div className="mt-8 animate-pulse">
-      <div className="h-6 w-48 rounded bg-muted" />
-      <div className="mt-5 h-20 w-2/3 rounded bg-muted" />
-      <div className="mt-10 h-[32rem] rounded-xl bg-muted" />
-    </div>
   );
 }

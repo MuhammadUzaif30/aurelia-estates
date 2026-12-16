@@ -1,6 +1,8 @@
 import Form from "next/form";
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { ArrowRight, Quote, Search } from "lucide-react";
 import { PhotoHero } from "@/components/hero/photo-hero";
 import { VillaHero } from "@/components/hero/villa-hero";
@@ -10,15 +12,10 @@ import { pkrParts } from "@/lib/format";
 import { getFeaturedProperties, getStats, getTestimonials } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 
-export default async function Home() {
-  const [featured, stats, testimonials] = await Promise.all([
-    getFeaturedProperties(),
-    getStats(),
-    getTestimonials(),
-  ]);
-  const cards = featured.map(toCardView);
-  const portfolio = pkrParts(stats.portfolioValue);
-
+// Listings, stats and testimonials come from the database, which the build never reads:
+// they stream in at request time (from the tagged cache after the first request) while
+// the hero and intro stay in the static shell.
+export default function Home() {
   const heroHeading = (
     <>
       <p className="eyebrow text-contrast/85!">
@@ -111,9 +108,9 @@ export default async function Home() {
               View all <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
             </Link>
           </div>
-          <Reveal>
-            <FeaturedIndex homes={cards} />
-          </Reveal>
+          <Suspense fallback={<div aria-hidden className="min-h-[32rem] animate-pulse rounded-xl bg-muted" />}>
+            <LiveFeatured />
+          </Suspense>
         </section>
       </div>
 
@@ -123,57 +120,87 @@ export default async function Home() {
           <p className="eyebrow">
             <Scramble text="In numbers" />
           </p>
-          <Reveal as="dl" stagger={0.12} className="mt-10 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
-            {(
-              [
-                ["Homes on the market", String(stats.listings).padStart(2, "0"), ""],
-                ["Value under representation", portfolio.value, `PKR ${portfolio.unit}`],
-                ["Neighbourhoods covered", String(stats.neighbourhoods).padStart(2, "0"), ""],
-              ] as const
-            ).map(([label, value, unit]) => (
-              <div key={label} className="bg-background p-10">
-                <dd className="font-display text-display-lg leading-none whitespace-nowrap text-brand">
-                  <Counter value={value} />
-                  {unit && <span className="ml-3 align-baseline font-sans text-base tracking-wide text-subtle">{unit}</span>}
-                </dd>
-                <dt className="mt-4 text-sm text-subtle">{label}</dt>
-              </div>
-            ))}
-          </Reveal>
+          <Suspense fallback={<div aria-hidden className="mt-10 h-[22rem] animate-pulse rounded-xl bg-muted md:h-[11rem]" />}>
+            <LiveStats />
+          </Suspense>
         </section>
 
         {/* ── Testimonials ────────────────────────────────────────── */}
-        {testimonials.length > 0 && (
-          <section className="mt-24 md:mt-40">
-            <p className="eyebrow">
-              <Scramble text="Kind words" />
-            </p>
-            <Reveal as="ul" stagger={0.15} className="mt-10 grid gap-4 md:gap-6 lg:grid-cols-3">
-              {testimonials.map((t) => (
-                <li key={t.id} className="flex flex-col rounded-2xl border border-border bg-surface p-6 md:p-8">
-                  <Quote className="size-6 text-brand" />
-                  <blockquote className="mt-6 flex-1 font-display text-xl leading-snug text-pretty md:text-2xl lg:text-xl xl:text-2xl">{t.quote}</blockquote>
-                  <div className="mt-8 flex items-center gap-3">
-                    {t.photoUrl ? (
-                      <div className="relative size-10 overflow-hidden rounded-full">
-                        <Image src={t.photoUrl} alt="" fill sizes="40px" className="object-cover" />
-                      </div>
-                    ) : (
-                      <div className="grid size-10 place-items-center rounded-full bg-muted font-display text-lg">
-                        {t.author[0]}
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-sm font-medium">{t.author}</p>
-                      <p className="text-xs text-subtle">{t.role}</p>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </Reveal>
-          </section>
-        )}
+        <Suspense>
+          <LiveTestimonials />
+        </Suspense>
       </div>
     </main>
+  );
+}
+
+async function LiveFeatured() {
+  await connection();
+  const cards = (await getFeaturedProperties()).map(toCardView);
+  return (
+    <Reveal>
+      <FeaturedIndex homes={cards} />
+    </Reveal>
+  );
+}
+
+async function LiveStats() {
+  await connection();
+  const stats = await getStats();
+  const portfolio = pkrParts(stats.portfolioValue);
+  return (
+    <Reveal as="dl" stagger={0.12} className="mt-10 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
+      {(
+        [
+          ["Homes on the market", String(stats.listings).padStart(2, "0"), ""],
+          ["Value under representation", portfolio.value, `PKR ${portfolio.unit}`],
+          ["Neighbourhoods covered", String(stats.neighbourhoods).padStart(2, "0"), ""],
+        ] as const
+      ).map(([label, value, unit]) => (
+        <div key={label} className="bg-background p-10">
+          <dd className="font-display text-display-lg leading-none whitespace-nowrap text-brand">
+            <Counter value={value} />
+            {unit && <span className="ml-3 align-baseline font-sans text-base tracking-wide text-subtle">{unit}</span>}
+          </dd>
+          <dt className="mt-4 text-sm text-subtle">{label}</dt>
+        </div>
+      ))}
+    </Reveal>
+  );
+}
+
+async function LiveTestimonials() {
+  await connection();
+  const testimonials = await getTestimonials();
+  if (testimonials.length === 0) return null;
+  return (
+    <section className="mt-24 md:mt-40">
+      <p className="eyebrow">
+        <Scramble text="Kind words" />
+      </p>
+      <Reveal as="ul" stagger={0.15} className="mt-10 grid gap-4 md:gap-6 lg:grid-cols-3">
+        {testimonials.map((t) => (
+          <li key={t.id} className="flex flex-col rounded-2xl border border-border bg-surface p-6 md:p-8">
+            <Quote className="size-6 text-brand" />
+            <blockquote className="mt-6 flex-1 font-display text-xl leading-snug text-pretty md:text-2xl lg:text-xl xl:text-2xl">{t.quote}</blockquote>
+            <div className="mt-8 flex items-center gap-3">
+              {t.photoUrl ? (
+                <div className="relative size-10 overflow-hidden rounded-full">
+                  <Image src={t.photoUrl} alt="" fill sizes="40px" className="object-cover" />
+                </div>
+              ) : (
+                <div className="grid size-10 place-items-center rounded-full bg-muted font-display text-lg">
+                  {t.author[0]}
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-medium">{t.author}</p>
+                <p className="text-xs text-subtle">{t.role}</p>
+              </div>
+            </div>
+          </li>
+        ))}
+      </Reveal>
+    </section>
   );
 }

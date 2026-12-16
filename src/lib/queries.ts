@@ -78,15 +78,6 @@ export async function getFilterOptions() {
   return { areas: areas.map((a) => a.area) };
 }
 
-export async function getPropertySlugs() {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("properties");
-
-  const rows = await prisma.property.findMany({ where: { published: true }, select: { slug: true } });
-  return rows.map((r) => r.slug);
-}
-
 /**
  * Availability, read without the data cache. After updateTag, other visitors still get
  * the previous "use cache" entry once (issue #9), and a stale "for sale" on a sold home

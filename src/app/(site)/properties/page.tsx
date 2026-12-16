@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { FilterBar } from "@/components/properties/filter-bar";
 import { PropertyMap } from "@/components/properties/property-map";
@@ -34,7 +35,9 @@ export default function PropertiesPage(props: PageProps<"/properties">) {
   );
 }
 
+// Filter options come from the database, which the build never reads.
 async function Filters() {
+  await connection();
   const { areas } = await getFilterOptions();
   return <FilterBar areas={areas} />;
 }

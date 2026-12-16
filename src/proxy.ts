@@ -1,13 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { BUILD_PLACEHOLDER_SLUG } from "@/lib/build-placeholder";
 import { env } from "@/lib/env";
+import { log } from "@/lib/logger";
+import { lookupSlug } from "@/lib/slug-lookup";
+import { checkSlug, type SlugKind } from "@/lib/slug-presence";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { verifySession } from "@/lib/session-token";
 
 // Optimistic gate for /admin: bounce requests without a validly signed, unexpired
 // session cookie before any rendering. The real check (admin exists, sessionVersion
 // matches) happens in the Data Access Layer (src/lib/auth.ts) on every page and action.
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const detail = /^\/(properties|agents)\/([^/]+)$/.exec(pathname);
+  if (detail) return detailGate(request, detail[1] === "properties" ? "property" : "agent", detail[2]);
+
   const isLogin = pathname === "/admin/login";
 
   if (!isLogin && !verifySession(request.cookies.get(SESSION_COOKIE)?.value, env.SESSION_SECRET)) {
@@ -17,11 +25,37 @@ export function proxy(request: NextRequest) {
   return withNoIndex(NextResponse.next());
 }
 
+/*
+ * Listing and advisor pages: a real 404 for unknown and draft slugs, decided before the
+ * page streams (see src/lib/slug-presence.ts). Missing slugs are rewritten to the
+ * build-time placeholder, which is a prerendered 404, so nothing new is rendered or
+ * cached for them. On any lookup failure the request goes through (fail open) and the
+ * page's own notFound() still applies.
+ */
+async function detailGate(request: NextRequest, kind: SlugKind, rawSlug: string) {
+  let slug: string;
+  try {
+    slug = decodeURIComponent(rawSlug);
+  } catch {
+    slug = "";
+  }
+  if (slug === BUILD_PLACEHOLDER_SLUG) return NextResponse.next();
+
+  const presence = await checkSlug(kind, slug, lookupSlug, {
+    onError: (e) => log.warn("proxy.slug_lookup_failed", { kind, error: e instanceof Error ? e.message : String(e) }),
+  });
+  if (presence !== "missing") return NextResponse.next();
+
+  const url = request.nextUrl.clone();
+  url.pathname = `/${kind === "property" ? "properties" : "agents"}/${BUILD_PLACEHOLDER_SLUG}`;
+  return NextResponse.rewrite(url, { status: 404 });
+}
+
 function withNoIndex(res: NextResponse) {
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*"],
+  matcher: ["/admin", "/admin/:path*", "/properties/:slug", "/agents/:slug"],
 };

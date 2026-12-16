@@ -56,11 +56,13 @@ export const uid = () => Date.now().toString(36) + randomInt(0, 1e6).toString(36
 export const formAlert = (page: Page) => page.locator("form [role=alert]");
 
 /**
- * Streamed pages commit a 200 before notFound() runs, so check the rendered 404 instead of the
- * status code. Next marks such responses noindex.
+ * Unknown and draft detail pages must return a real HTTP 404 on the first request: Proxy
+ * checks the slug before the page streams (src/lib/slug-presence.ts). Also checks the
+ * rendered page, which is marked noindex.
  */
 export async function expectNotFound(page: Page, path: string) {
-  await page.goto(path);
+  const response = await page.goto(path);
+  expect(response?.status(), `${path} status`).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("doesn't exist");
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/);
 }

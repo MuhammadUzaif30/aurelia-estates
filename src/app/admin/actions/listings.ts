@@ -1,6 +1,7 @@
 "use server";
 
 import { updateTag } from "next/cache";
+import { clearSlugPresence } from "@/lib/slug-presence";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth";
@@ -21,6 +22,7 @@ type Intent = "save" | "publish" | "unpublish";
 
 /** Public pages that show listings are cached under these tags. */
 function refreshPublic(...slugs: (string | undefined)[]) {
+  clearSlugPresence();
   updateTag("properties");
   updateTag("agents");
   for (const s of new Set(slugs)) if (s) updateTag(`property:${s}`);

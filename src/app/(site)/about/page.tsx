@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { getStats } from "@/lib/queries";
 import { pkrParts } from "@/lib/format";
 
@@ -15,10 +17,7 @@ const VALUES = [
   ["Craft", "Every listing is photographed, written and presented with the care the home deserves."],
 ] as const;
 
-export default async function AboutPage() {
-  const stats = await getStats();
-  const portfolio = pkrParts(stats.portfolioValue);
-
+export default function AboutPage() {
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-36 md:px-10">
       <p className="eyebrow">Our story</p>
@@ -49,23 +48,9 @@ export default async function AboutPage() {
         </p>
       </section>
 
-      <dl className="mt-24 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
-        {(
-          [
-            ["Homes listed", String(stats.listings).padStart(2, "0"), ""],
-            ["Portfolio value", portfolio.value, `PKR ${portfolio.unit}`],
-            ["Neighbourhoods", String(stats.neighbourhoods).padStart(2, "0"), ""],
-          ] as const
-        ).map(([label, value, unit]) => (
-          <div key={label} className="bg-background p-10">
-            <dt className="meta-label">{label}</dt>
-            <dd className="mt-4 font-display text-display-md leading-none whitespace-nowrap">
-              {value}
-              {unit && <span className="ml-3 align-baseline font-sans text-base tracking-wide text-subtle">{unit}</span>}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <Suspense fallback={<div aria-hidden className="mt-24 h-[24rem] animate-pulse rounded-xl bg-muted md:h-[10.5rem]" />}>
+        <LiveStats />
+      </Suspense>
 
       <section className="mt-24 md:mt-32">
         <p className="eyebrow">What we believe</p>
@@ -89,5 +74,31 @@ export default async function AboutPage() {
         </Link>
       </div>
     </main>
+  );
+}
+
+// Stats come from the database, which the build never reads; the rest of the page is static.
+async function LiveStats() {
+  await connection();
+  const stats = await getStats();
+  const portfolio = pkrParts(stats.portfolioValue);
+  return (
+    <dl className="mt-24 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
+      {(
+        [
+          ["Homes listed", String(stats.listings).padStart(2, "0"), ""],
+          ["Portfolio value", portfolio.value, `PKR ${portfolio.unit}`],
+          ["Neighbourhoods", String(stats.neighbourhoods).padStart(2, "0"), ""],
+        ] as const
+      ).map(([label, value, unit]) => (
+        <div key={label} className="bg-background p-10">
+          <dt className="meta-label">{label}</dt>
+          <dd className="mt-4 font-display text-display-md leading-none whitespace-nowrap">
+            {value}
+            {unit && <span className="ml-3 align-baseline font-sans text-base tracking-wide text-subtle">{unit}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
