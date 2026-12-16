@@ -39,6 +39,7 @@ Two more tags pick tests for the projects:
 - **When it fails.** A failed full run uploads the Playwright report and traces as an artifact and opens an issue labelled `e2e-full` (or comments on the open one). The badge above shows the latest run on main.
 - To run a single tag locally: `npx playwright test --project=full --grep @aws`.
 - **Other checks on every PR:** a gitleaks secrets scan of the new commits (reviewed false positives are pinned by fingerprint in `.gitleaksignore`), and CodeQL code scanning of the TypeScript and the workflows (`codeql.yml`, also weekly). Merging into `main` needs a PR with these checks passing.
+- **Infrastructure checks.** Changes under `infra/` run `terraform fmt`, `validate`, tflint and checkov (`terraform.yml`). The AWS stacks and how to apply them are described in `infra/bootstrap/README.md`.
 - **CI details.** `e2e-core` runs inside the Playwright container image, whose tag must match `@playwright/test` (the job fails with a clear message when Dependabot bumps one without the other). PRs and pushes that only touch `docs/` or Markdown skip the Docker and e2e jobs.
 
 ## Run it in Docker
