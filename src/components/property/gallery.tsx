@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { MediaImage } from "@/components/media-image";
 import { useCallback, useEffect, useState, ViewTransition } from "react";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
           aria-label={`Open gallery: ${hero.alt}`}
         >
           <ViewTransition name={`photo-${slug}`} share="morph" default="none">
-            <Image src={hero.url} alt={hero.alt} fill priority sizes="(min-width: 768px) 75vw, 100vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.03]" />
+            <MediaImage src={hero.url} alt={hero.alt} fill priority sizes="(min-width: 768px) 75vw, 100vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-[1.03]" />
           </ViewTransition>
           <span className="on-dark absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-canvas/70 px-4 py-2 text-xs backdrop-blur">
             <Expand className="size-3.5" /> {images.length} photos
@@ -62,7 +62,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
             className="group relative hidden overflow-hidden rounded-xl md:block"
             aria-label={`Open gallery: ${img.alt}`}
           >
-            <Image src={img.url} alt={img.alt} fill sizes="25vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-105" />
+            <MediaImage src={img.url} alt={img.alt} fill sizes="25vw" className="object-cover transition-transform duration-[1.4s] ease-out-expo group-hover:scale-105" />
           </button>
         ))}
       </div>
@@ -89,7 +89,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
             </button>
           </div>
           <div className="relative flex-1">
-            <Image key={images[index].url} src={images[index].url} alt={images[index].alt} fill sizes="100vw" className="object-contain animate-in fade-in zoom-in-95 duration-500" />
+            <MediaImage key={images[index].url} src={images[index].url} alt={images[index].alt} fill sizes="100vw" className="object-contain animate-in fade-in zoom-in-95 duration-500" />
             {images.length > 1 &&
               ([
                 [-1, ChevronLeft, "Previous photo", "left-4"],
@@ -116,7 +116,7 @@ export function Gallery({ images, title, slug }: { images: Img[]; title: string;
                 aria-label={`Show photo ${i + 1}`}
                 aria-current={i === index}
               >
-                <Image src={img.url} alt="" fill sizes="80px" className="object-cover" />
+                <MediaImage src={img.url} alt="" fill sizes="80px" className="object-cover" />
               </button>
             ))}
           </div>

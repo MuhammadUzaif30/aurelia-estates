@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { clearSlugPresence } from "@/lib/slug-presence";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -19,6 +20,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** Agent pages, and listing pages and cards (which show the agent), are cached under these. */
 function refreshPublic() {
+  clearSlugPresence();
   updateTag("agents");
   updateTag("properties");
 }

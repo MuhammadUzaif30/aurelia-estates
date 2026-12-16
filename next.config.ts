@@ -2,58 +2,10 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-/** Origin of uploaded media (LocalStack locally, CloudFront on AWS), if configured. */
-function mediaOrigin(): URL | null {
-  try {
-    return process.env.S3_PUBLIC_URL ? new URL(process.env.S3_PUBLIC_URL) : null;
-  } catch {
-    return null;
-  }
-}
-const media = mediaOrigin();
-
-/**
- * Where browsers POST uploads: LocalStack locally (same origin as the media URL), the
- * bucket's regional S3 endpoint on AWS (media itself is then served by CloudFront).
- */
-function uploadOrigin(): string | null {
-  try {
-    if (process.env.AWS_ENDPOINT_URL) return new URL(process.env.AWS_ENDPOINT_URL).origin;
-  } catch {
-    return null;
-  }
-  const bucket = process.env.S3_BUCKET;
-  return bucket ? `https://${bucket}.s3.${process.env.AWS_REGION ?? "me-central-1"}.amazonaws.com` : null;
-}
-const upload = media ? uploadOrigin() : null;
-
-/** LocalStack runs on localhost, which the image optimizer refuses by default (SSRF guard). */
-const mediaIsLocal = media ? ["localhost", "127.0.0.1"].includes(media.hostname) : false;
-
-// Static CSP without nonces: nonces force every page to render dynamically, which
-// would throw away the prerendered shells cacheComponents gives us. Inline scripts
-// (the theme boot script and Next's payload) therefore need 'unsafe-inline';
-// everything else is locked to known origins. React needs 'unsafe-eval' in dev only.
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  ["img-src 'self' data: blob: https://images.unsplash.com", media?.origin].filter(Boolean).join(" "),
-  "font-src 'self'",
-  // Map tiles, glyphs and sprites; media (360° textures) and the S3 upload endpoint
-  ["connect-src 'self' https://tiles.openfreemap.org", media?.origin, upload, isDev && "ws:"].filter(Boolean).join(" "),
-  "worker-src 'self' blob:",
-  "media-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-]
-  .filter(Boolean)
-  .join("; ");
-
+// The Content-Security-Policy is set per request in src/proxy.ts from runtime env, so
+// nothing environment-specific is baked into the build (one image for every environment).
+// These headers are the same everywhere.
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -68,22 +20,14 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   images: {
-    // Only ever true for a localhost media origin (LocalStack); never on AWS
-    dangerouslyAllowLocalIP: mediaIsLocal,
+    // Fixed patterns so the same build works everywhere. Only https origins go through the
+    // optimizer: LocalStack's plain-http media is rendered unoptimized (MediaImage), so
+    // local addresses are never allowed.
     remotePatterns: [
       // Unsplash seed photos carry sizing params (?w=…), so query strings are allowed for this host only
       { protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-**" },
-      // Uploaded media: the LocalStack bucket locally, CloudFront on AWS
-      ...(media
-        ? [
-            {
-              protocol: media.protocol.replace(":", "") as "http" | "https",
-              hostname: media.hostname,
-              port: media.port,
-              pathname: `${media.pathname.replace(/\/$/, "")}/**`,
-            },
-          ]
-        : []),
+      // Uploaded media on AWS, served by CloudFront (phase 8). A custom media domain needs adding here.
+      { protocol: "https", hostname: "**.cloudfront.net", pathname: "/**" },
     ],
   },
   async headers() {

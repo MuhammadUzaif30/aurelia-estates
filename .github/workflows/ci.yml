@@ -18,23 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: aurelia
-          POSTGRES_PASSWORD: aurelia
-          POSTGRES_DB: aurelia
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U aurelia -d aurelia"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-
+    # No database: the build must not read one (src/lib/build-guard.ts fails it if it
+    # does), so an unreachable placeholder proves that on every run.
     env:
-      DATABASE_URL: postgresql://aurelia:aurelia@localhost:5432/aurelia?schema=public
-      # Throwaway CI-only values; production secrets live in the deploy environment
-      SESSION_SECRET: ci-only-session-secret-0123456789abcdef
-      IP_HASH_SALT: ci-only-ip-hash-salt
+      DATABASE_URL: postgresql://build:build@127.0.0.1:1/none
+      # Placeholders, not secrets
+      SESSION_SECRET: ci-placeholder-session-secret-0123456789
+      IP_HASH_SALT: ci-placeholder-ip-salt
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
@@ -48,9 +38,6 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Database (the build prerenders cached reads)
-        run: npx prisma migrate deploy && npx prisma db seed
-
       - name: Lint
         run: npm run lint
 
@@ -62,3 +49,61 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  docker:
+    name: Docker image (lint, build, scan, smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # No database and no secrets are available to these builds
+      - name: Build runner image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runner
+          tags: aurelia-app:ci
+          load: true
+          cache-from: type=gha,scope=aurelia
+          cache-to: type=gha,scope=aurelia,mode=max
+
+      - name: Build tools image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: tools
+          tags: aurelia-tools:ci
+          load: true
+          cache-from: type=gha,scope=aurelia
+
+      # Gate: the image that serves traffic may not ship fixable critical or high CVEs
+      - name: Scan runner image (gating)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: aurelia-app:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      # Also gating: the tools image runs one-off tasks (migrate, bootstrap, reconcile) with
+      # database credentials, so it gets the same bar
+      - name: Scan tools image (gating)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: aurelia-tools:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: Smoke test against a fresh empty database
+        run: scripts/docker-smoke.sh aurelia-app:ci aurelia-tools:ci

@@ -2,41 +2,43 @@ import type { Metadata } from "next";
 import { AgentPortrait } from "@/components/agent/agent-portrait";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { ArrowLeft, Mail, Phone } from "lucide-react";
 import { PropertyGrid } from "@/components/property/property-grid";
-import { getAgentBySlug, getAgents } from "@/lib/queries";
+import { BUILD_PLACEHOLDER_SLUG } from "@/lib/build-placeholder";
+import { getAgentBySlug } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 
+// No database at build time: one placeholder param (always a 404) satisfies cacheComponents;
+// real advisors render on their first request and are cached by the tagged reads.
 export async function generateStaticParams() {
-  const agents = await getAgents();
-  return agents.map((a) => ({ slug: a.slug }));
+  return [{ slug: BUILD_PLACEHOLDER_SLUG }];
 }
 
 export async function generateMetadata(props: PageProps<"/agents/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
+  if (slug === BUILD_PLACEHOLDER_SLUG) return { title: "Advisor not found" };
   const a = await getAgentBySlug(slug);
   return a ? { title: a.name, description: a.bio } : { title: "Advisor not found" };
 }
 
-export default function AgentPage(props: PageProps<"/agents/[slug]">) {
+// Existence is decided before anything streams, so unknown slugs get a real 404 status.
+export default async function AgentPage(props: PageProps<"/agents/[slug]">) {
+  const { slug } = await props.params;
+  if (slug === BUILD_PLACEHOLDER_SLUG) notFound();
+  const a = await getAgentBySlug(slug);
+  if (!a) notFound();
+
   return (
     <main className="mx-auto w-full max-w-7xl px-6 pt-28 md:px-10">
       <Link href="/agents" className="inline-flex items-center gap-2 text-sm text-subtle transition-colors hover:text-brand">
         <ArrowLeft className="size-4" /> All advisors
       </Link>
-      <Suspense fallback={<div className="mt-10 h-[28rem] animate-pulse rounded-xl bg-muted" />}>
-        <AgentDetail params={props.params} />
-      </Suspense>
+      <AgentDetail a={a} />
     </main>
   );
 }
 
-async function AgentDetail({ params }: Pick<PageProps<"/agents/[slug]">, "params">) {
-  const { slug } = await params;
-  const a = await getAgentBySlug(slug);
-  if (!a) notFound();
-
+function AgentDetail({ a }: { a: NonNullable<Awaited<ReturnType<typeof getAgentBySlug>>> }) {
   return (
     <>
       <section className="mt-10 grid gap-12 md:grid-cols-[22rem_1fr] md:items-end">
