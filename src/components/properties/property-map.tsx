@@ -38,17 +38,24 @@ function addBuildings(map: MapLibreMap, theme: Theme) {
   });
 }
 
-function pinElement(label: string, highlight: boolean) {
+/** The detail page's single marker: decorative motion, not a control, so an image with a name. */
+function heroPinElement(title: string) {
+  const el = document.createElement("div");
+  el.className = "map-pin map-pin--hero";
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", `Location of ${title}`);
+  el.innerHTML = `<span class="map-pin__pulse"></span><span class="map-pin__dot"></span>`;
+  return el;
+}
+
+/** A price pin on the list map. Its name starts with the visible price (WCAG 2.5.3). */
+function pricePinElement(price: string, title: string) {
   const el = document.createElement("button");
   el.type = "button";
-  el.className = highlight
-    ? "map-pin map-pin--hero"
-    : "rounded-full bg-contrast px-3 py-1 tabular-nums text-xs text-canvas shadow-lg transition-transform hover:scale-110 hover:bg-brand";
-  if (highlight) {
-    el.innerHTML = `<span class="map-pin__pulse"></span><span class="map-pin__dot"></span>`;
-  } else {
-    el.textContent = label;
-  }
+  el.className =
+    "rounded-full bg-contrast px-3 py-1 tabular-nums text-xs text-canvas shadow-lg transition-transform hover:scale-110 hover:bg-brand";
+  el.textContent = price;
+  el.setAttribute("aria-label", `${price}, ${title}`);
   return el;
 }
 
@@ -115,7 +122,7 @@ export function PropertyMap({
       map.on("style.load", () => map && addBuildings(map, themeRef.current));
 
       if (variant === "detail" && first) {
-        markers.push(new Marker({ element: pinElement(first.price, true) }).setLngLat([first.longitude, first.latitude]).addTo(map));
+        markers.push(new Marker({ element: heroPinElement(first.title) }).setLngLat([first.longitude, first.latitude]).addTo(map));
         // Swoop in once the map is actually visible
         io = new IntersectionObserver(
           ([entry]) => {
@@ -147,8 +154,7 @@ export function PropertyMap({
       const bounds = new LngLatBounds();
       const popup = new Popup({ closeButton: false, offset: 18, className: "map-card", maxWidth: "260px" });
       for (const p of properties) {
-        const pin = pinElement(p.shortPrice ?? p.price, false);
-        pin.setAttribute("aria-label", `${p.title}, ${p.price}`);
+        const pin = pricePinElement(p.shortPrice ?? p.price, p.title);
         pin.addEventListener("click", (e) => {
           e.stopPropagation();
           if (!map) return;

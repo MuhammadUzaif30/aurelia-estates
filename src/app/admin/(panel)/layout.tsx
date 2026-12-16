@@ -38,7 +38,9 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-6xl px-5 py-8 md:px-10 md:py-12">{children}</div>
+        <main id="main" className="mx-auto w-full max-w-6xl px-5 py-8 md:px-10 md:py-12">
+          {children}
+        </main>
         <form action={logout} className="border-t border-contrast/10 px-5 py-5 md:hidden">
           <button type="submit" className="text-sm text-subtle hover:text-contrast">
             Sign out

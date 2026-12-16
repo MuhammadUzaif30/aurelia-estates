@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/admin/fields";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/admin/page-header";
 import { getDashboard } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/auth";
@@ -37,23 +38,25 @@ async function DashboardPageContent() {
     <>
       <PageHeader title={`Hello, ${admin.name}`} intro="What needs your attention today." />
       <dl className="grid gap-px border border-contrast/10 bg-contrast/10 sm:grid-cols-3">
-        {stats.map((s) => {
-          const body = (
-            <>
-              <dt className="meta-label">{s.label}</dt>
-              <dd className="mt-2 font-display text-5xl">{s.value}</dd>
-            </>
-          );
-          return s.href ? (
-            <Link key={s.label} href={s.href} className="bg-canvas p-6 transition-colors hover:bg-surface">
-              {body}
-            </Link>
-          ) : (
-            <div key={s.label} className="bg-canvas p-6">
-              {body}
-            </div>
-          );
-        })}
+        {/* Each stat is a <div> group (valid inside <dl>); a linked stat's label is the link,
+            stretched over the whole card so the click area is unchanged */}
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            className={cn("relative bg-canvas p-6", s.href && "transition-colors focus-within:bg-surface hover:bg-surface")}
+          >
+            <dt className="meta-label">
+              {s.href ? (
+                <Link href={s.href} className="after:absolute after:inset-0 focus-visible:outline-none">
+                  {s.label}
+                </Link>
+              ) : (
+                s.label
+              )}
+            </dt>
+            <dd className="mt-2 font-display text-5xl">{s.value}</dd>
+          </div>
+        ))}
       </dl>
 
       <section className="mt-12">
