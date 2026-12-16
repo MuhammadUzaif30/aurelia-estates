@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPlaceholderEmail } from "@/lib/deliverability";
 import { formatPkPhone, parsePkPhone } from "@/lib/phone";
 
 // Site settings edited at /admin/settings. Pure, so it is unit-tested directly.
@@ -30,3 +31,13 @@ export const settingsSchema = z.object({
 });
 
 export type SettingsInput = z.infer<typeof settingsSchema>;
+
+export const PLACEHOLDER_EMAIL_MESSAGE = "This address can't receive mail (a placeholder domain). Use the team's real inbox.";
+
+/**
+ * A placeholder site email (e.g. the seed's hello@aurelia.example) is refused on a real
+ * deployment, where enquiry alerts fall back to it; locally it is only warned about.
+ */
+export function siteEmailError(email: string, strictDelivery: boolean): string | undefined {
+  return strictDelivery && isPlaceholderEmail(email) ? PLACEHOLDER_EMAIL_MESSAGE : undefined;
+}

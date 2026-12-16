@@ -4,7 +4,8 @@ import { updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { log } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { SETTING_KEYS, settingsSchema, type SettingKey } from "@/lib/settings-schema";
+import { env } from "@/lib/env";
+import { SETTING_KEYS, settingsSchema, siteEmailError, type SettingKey } from "@/lib/settings-schema";
 
 export type SettingsFormState = { message?: string; error?: string; fieldErrors?: Partial<Record<SettingKey, string>> };
 
@@ -16,6 +17,8 @@ export async function saveSettings(_prev: SettingsFormState, formData: FormData)
     for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] ??= issue.message;
     return { error: "Please check the highlighted fields.", fieldErrors };
   }
+  const emailError = siteEmailError(parsed.data.email, env.STRICT_DELIVERY);
+  if (emailError) return { error: "Please check the highlighted fields.", fieldErrors: { email: emailError } };
 
   await prisma.$transaction(
     SETTING_KEYS.map((key) =>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { requireAdmin } from "@/lib/auth";
+import { isPlaceholderEmail } from "@/lib/deliverability";
 import { env } from "@/lib/env";
 import { resolveNotifyAddress } from "@/lib/mail-templates";
 import { prisma } from "@/lib/prisma";
@@ -29,9 +30,10 @@ async function SettingsPageContent() {
   const s = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, string | undefined>;
 
   const notifyOverride = resolveNotifyAddress(env.ENQUIRY_NOTIFY_EMAIL, null);
-  const emailHint = notifyOverride
+  const placeholder = s.email && isPlaceholderEmail(s.email) ? "This address can't receive mail (a placeholder domain). " : "";
+  const emailHint = placeholder + (notifyOverride
     ? `Shown on the site. Enquiry alerts go to ${notifyOverride} (set by ENQUIRY_NOTIFY_EMAIL); this address is only their fallback.`
-    : "Shown on the site, and where enquiry alerts are emailed: it's the fallback when ENQUIRY_NOTIFY_EMAIL isn't set, as now.";
+    : "Shown on the site, and where enquiry alerts are emailed: it's the fallback when ENQUIRY_NOTIFY_EMAIL isn't set, as now.");
 
   return (
     <>

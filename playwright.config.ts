@@ -46,6 +46,13 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 300_000,
     // One trusted hop lets each test present its own client IP via X-Forwarded-For
-    env: { TRUST_PROXY_HOPS: "1", SITE_URL: `http://localhost:${PORT}`, DATABASE_URL: E2E_DATABASE_URL },
+    // APP_ENV=local: a production build on localhost with LocalStack and test addresses
+    env: {
+      TRUST_PROXY_HOPS: "1",
+      SITE_URL: `http://localhost:${PORT}`,
+      DATABASE_URL: E2E_DATABASE_URL,
+      APP_ENV: "local",
+      AWS_ENDPOINT_URL: process.env.AWS_ENDPOINT_URL || "http://127.0.0.1:1",
+    },
   },
 });
