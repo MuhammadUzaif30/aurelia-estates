@@ -124,3 +124,62 @@ test("the seeded sample tour is still labelled as a sample", async ({ page }) =>
   await page.goto("/properties/the-meridian-penthouse");
   await expect(page.getByRole("button", { name: /Step inside in 360/ })).toContainText("sample tour");
 });
+
+test("a live listing can't be saved without its price or map location; drafts can", async ({ page }) => {
+  const title = `E2E Live Guard ${uid()}`;
+  await signInAsAdmin(page);
+  const { id } = await createDraft(page, title);
+
+  try {
+    // A draft still saves with the location cleared
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByLabel("Latitude").fill("");
+    await page.getByLabel("Longitude").fill("");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+
+    await page.getByLabel("Latitude").fill("33.7215");
+    await page.getByLabel("Longitude").fill("73.0433");
+    await insertPhoto(id);
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+    const before = (await db.query(`SELECT "priceCents"::text, latitude, longitude, published FROM "Property" WHERE id = $1`, [id])).rows[0];
+
+    // Live: clearing the price and the location is refused, and nothing is written
+    await page.reload();
+    await page.getByLabel(/^Price/).fill("");
+    await page.getByLabel("Latitude").fill("");
+    await page.getByLabel("Longitude").fill("");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(formAlert(page)).toContainText("This listing is live, so it still needs");
+    await expect(formAlert(page)).toContainText("Set a price");
+    await expect(page.getByLabel(/^Price/)).toHaveAttribute("aria-invalid", "true");
+    const after = (await db.query(`SELECT "priceCents"::text, latitude, longitude, published FROM "Property" WHERE id = $1`, [id])).rows[0];
+    expect(after).toEqual(before);
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});
+
+test("the dashboard reports live listings missing details without changing them", async ({ page }) => {
+  const title = `E2E Incomplete ${uid()}`;
+  const slug = `e2e-incomplete-${uid()}`;
+  // Written straight to the database, as an older edit could have left it
+  const { rows } = await db.query(
+    `INSERT INTO "Property" (id, slug, title, description, type, "priceCents", "areaSqft", address, city, area, latitude, longitude, published, "publishedAt", "updatedAt")
+     VALUES ($1, $2, $3, '', 'HOUSE', 0, 0, 'Street 1', 'Islamabad', 'F-6', 0, 0, true, now(), now()) RETURNING id`,
+    [`e2einc${uid()}`.slice(0, 30), slug, title],
+  );
+  const id = rows[0].id;
+  try {
+    await signInAsAdmin(page);
+    const report = page.getByRole("region", { name: /missing details/ });
+    await expect(report).toContainText(title);
+    await expect(report).toContainText("set a price");
+    await expect(report).toContainText("set the map location");
+    const row = (await db.query(`SELECT published, "priceCents"::text FROM "Property" WHERE id = $1`, [id])).rows[0];
+    expect(row).toEqual({ published: true, priceCents: "0" });
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});

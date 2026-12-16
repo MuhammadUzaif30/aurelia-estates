@@ -1,13 +1,14 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { INBOX_PAGE_SIZE, inboxOrderBy, type InboxQuery } from "@/lib/enquiry-schema";
+import { publishProblems } from "@/lib/listing-schema";
 import { prisma } from "@/lib/prisma";
 
 // Admin reads: uncached on purpose (admins must see their own writes, drafts included).
 // Callers must have passed requireAdmin() first.
 
 export async function getDashboard() {
-  const [published, drafts, newEnquiries, recentEnquiries] = await Promise.all([
+  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete] = await Promise.all([
     prisma.property.count({ where: { published: true } }),
     prisma.property.count({ where: { published: false } }),
     prisma.enquiry.count({ where: { status: "NEW" } }),
@@ -16,8 +17,42 @@ export async function getDashboard() {
       take: 5,
       select: { id: true, name: true, status: true, createdAt: true, property: { select: { title: true } } },
     }),
+    getLiveListingsMissingDetails(),
   ]);
-  return { published, drafts, newEnquiries, recentEnquiries };
+  return { published, drafts, newEnquiries, recentEnquiries, liveIncomplete };
+}
+
+/**
+ * Live listings that no longer meet the publishing rules (e.g. edited before the
+ * live-save guard existed). Read only: reported on the dashboard, never changed.
+ */
+export async function getLiveListingsMissingDetails() {
+  const rows = await prisma.property.findMany({
+    where: {
+      published: true,
+      OR: [
+        { priceCents: { lte: 0 } },
+        { address: { equals: "" } },
+        { area: { equals: "" } },
+        { city: { equals: "" } },
+        { AND: [{ latitude: 0 }, { longitude: 0 }] },
+        { images: { none: {} } },
+      ],
+    },
+    orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      priceCents: true,
+      address: true,
+      area: true,
+      city: true,
+      latitude: true,
+      longitude: true,
+      _count: { select: { images: true } },
+    },
+  });
+  return rows.map((p) => ({ id: p.id, title: p.title, problems: publishProblems({ ...p, imageCount: p._count.images }) }));
 }
 
 export async function getAdminListings() {

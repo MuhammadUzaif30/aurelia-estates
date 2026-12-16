@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromMarla, listingSchema, publishProblems, slugify, toMarla } from "@/lib/listing-schema";
+import { fromMarla, listingSchema, liveSaveProblems, PROBLEM_FIELD, publishProblems, slugify, toMarla } from "@/lib/listing-schema";
 
 const valid = {
   title: "Garden Villa, F-6",
@@ -95,5 +95,28 @@ describe("publishProblems", () => {
     const problems = publishProblems({ ...ready, imageCount: 0, priceCents: 0n, latitude: 0, longitude: 0 });
     expect(problems).toEqual(["Add at least one photo", "Set a price", "Set the map location (latitude and longitude)"]);
     expect(publishProblems({ ...ready, latitude: null })).toHaveLength(1);
+  });
+});
+
+describe("liveSaveProblems", () => {
+  const blank = { priceCents: 0n, address: "", area: "", city: "Islamabad", latitude: 0, longitude: 0, imageCount: 0 };
+
+  it("never blocks a draft, however empty", () => {
+    expect(liveSaveProblems({ ...blank, published: false, intent: "save" })).toEqual([]);
+  });
+
+  it("never blocks unpublishing", () => {
+    expect(liveSaveProblems({ ...blank, published: true, intent: "unpublish" })).toEqual([]);
+  });
+
+  it("blocks saving a live listing that would lose what publishing needs", () => {
+    const problems = liveSaveProblems({ ...blank, published: true, intent: "save" });
+    expect(problems).toContain("Set a price");
+    expect(problems).toContain("Set the map location (latitude and longitude)");
+  });
+
+  it("maps every field-level problem to a form field", () => {
+    const problems = publishProblems({ ...blank, city: "" });
+    for (const p of problems.filter((x) => x !== "Add at least one photo")) expect(PROBLEM_FIELD[p], p).toBeDefined();
   });
 });
