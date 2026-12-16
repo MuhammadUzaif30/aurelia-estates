@@ -27,12 +27,18 @@ Playwright runs against a production build on port 3100 and needs the seeded dat
 | --- | --- | --- | --- |
 | `core` | `npm run test:e2e:core` | every pull request and push to main (`ci.yml`, job `e2e-core`) | Postgres only; no secrets |
 | `full` | `npm run test:e2e` | push to main, nightly at 02:17 UTC, and on demand (`e2e-full.yml`) | Postgres and LocalStack (`npm run aws:up`) |
+| `mobile` | runs with both commands above | alongside `core` and `full` | a Pixel 7 viewport (Chromium) |
+
+Two more tags pick tests for the projects:
+- `@mobile`: phone-only tests (the menu, no sideways scrolling, filters and the enquiry form by touch). Only the `mobile` project runs them.
+- `@a11y`: axe-core scans against WCAG 2.2 AA of every public page type, the 404, the login and the main admin screens, in both themes. They run at desktop size and again on the phone, and any violation fails the test.
 
 - **Core** covers public search and filters, the enquiry form (validation, honeypot, per-IP rate limit, the admin inbox), health endpoints, real 404s, sign-in and account security, listing and advisor admin without uploads, settings, and content created after the build.
 - **`@aws` only** (in `full`): photo and 360° uploads and their storage clean-up (`admin-media`, the upload paths in `admin-listings` and `admin-agents-settings`), and every email assertion (`admin-enquiries`).
 - **The LocalStack secret.** `e2e-full.yml` reads the `LOCALSTACK_AUTH_TOKEN` repository secret (Settings → Secrets and variables → Actions) in the single step that starts LocalStack. The workflow never runs on `pull_request` or `pull_request_target`, so code from a fork can't read it.
 - **When it fails.** A failed full run uploads the Playwright report and traces as an artifact and opens an issue labelled `e2e-full` (or comments on the open one). The badge above shows the latest run on main.
 - To run a single tag locally: `npx playwright test --project=full --grep @aws`.
+- **Other checks on every PR:** a gitleaks secrets scan of the new commits (reviewed false positives are pinned by fingerprint in `.gitleaksignore`), and CodeQL code scanning of the TypeScript and the workflows (`codeql.yml`, also weekly). Merging into `main` needs a PR with these checks passing.
 - **CI details.** `e2e-core` runs inside the Playwright container image, whose tag must match `@playwright/test` (the job fails with a clear message when Dependabot bumps one without the other). PRs and pushes that only touch `docs/` or Markdown skip the Docker and e2e jobs.
 
 ## Run it in Docker

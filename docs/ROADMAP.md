@@ -232,6 +232,20 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
 - **Flaky test:** the "marks the listing sold" check matched two copies of the sold panel: React briefly holds the streamed panel in a hidden container outside `<main>` before swapping it in. Assertions on streamed text are now scoped to `<main>`.
 - **`e2e-core` runs in the Playwright container** (`mcr.microsoft.com/playwright`, tag matching `@playwright/test`, checked by the setup action). Its first run on main spent 9 minutes on `playwright install --with-deps` while an Ubuntu mirror crawled; the image ships Chromium and its packages, so no apt step remains. `e2e-full` stays on the runner because it needs Docker for LocalStack; it runs on main and nightly, so nobody waits on it.
 - **Docs-only changes skip the heavy jobs.** A `changes` job diffs the push or PR; if only `docs/` or Markdown changed, `docker` and `e2e-core` are skipped (lint, types, unit tests and build still run). `e2e-full` ignores docs-only pushes; the nightly run still happens.
+- **Quality gates (PR #21):**
+    - **Accessibility:** `accessibility.spec.ts` runs axe-core (WCAG 2.2 A/AA) on every public page type, the map view, the 404, the login and the main admin screens, in Limestone and Noir, at desktop size and on a phone. Fixes it found:
+        - the logo link's name didn't contain its visible text (a missing space);
+        - the gallery button's name left out "N photos" (and the badge said "1 photos");
+        - the listing map's pin was an unnamed button (now a labelled image), and price pins' names now start with their visible price;
+        - MapLibre's credit line is themed for contrast;
+        - admin pages had no `<main>` landmark;
+        - the dashboard's `<dl>` held links instead of `<dt>`/`<dd>` groups;
+        - Limestone's bronze (`--brand` L 0.53 → 0.49) and red (`--danger`, now per theme) were under 4.5:1 for small text.
+    - Map markers are exempt from the target-size rule only: pins must sit where the homes are (WCAG 2.5.8's "essential" exception), and the grid view lists the same homes.
+    - **Phone:** a `mobile` project (Pixel 7) runs `@mobile` tests (menu, no sideways scrolling, filters, enquiry form by touch) and the `@a11y` scans again.
+    - **Secrets scan in CI** (gitleaks, pinned by digest) on every PR and push. 7 reviewed false positives (a common-password deny-list and made-up test passwords) are pinned by fingerprint in `.gitleaksignore`.
+    - **CodeQL** (`security-extended`) for TypeScript and the workflows, on PRs, main and weekly.
+    - **Branch protection on `main`:** merging needs a PR with the CI checks passing, and history stays linear (squash merges).
 - **Kept as is:** the Docker job (it proves the image builds without a database and passes Trivy, and runs alongside the other jobs) and the nightly full run (it catches drift in LocalStack and dependencies).
 
 ### Carried into phase 8
