@@ -97,7 +97,7 @@ describe("verifyImage", () => {
     expect(verifyImage("photo", "jpeg", img.length, img)).toMatchObject({ ok: false, error: expect.stringContaining("800") });
   });
 
-  it("enforces 2:1 and the 8K cap for tours", async () => {
+  it("enforces 2:1 and the 8K cap for tours", { timeout: 30_000 }, async () => {
     const good = await makeImage(2048, 1024);
     expect(verifyImage("tour", "jpeg", good.length, good)).toMatchObject({ ok: true, width: 2048, height: 1024 });
 

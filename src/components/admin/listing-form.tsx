@@ -259,7 +259,8 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
       </Fieldset>
 
       <div
-        className="sticky bottom-0 -mx-5 flex flex-wrap items-center gap-3 border-t border-contrast/10 bg-canvas/95 px-5 py-4 backdrop-blur md:mx-0 md:px-0"
+        data-save-bar
+        className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 border-t border-contrast/10 bg-canvas px-5 py-4 md:mx-0 md:px-0"
         aria-live="polite"
       >
         <button type="submit" name="intent" value="save" disabled={pending} className={secondaryButton}>
