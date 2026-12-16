@@ -19,6 +19,10 @@ _Last updated: 2026-12-17 (phase 6 done; admin review done, awaiting review; pha
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
 | 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
+| — | Admin review (from a screenshot review of the admin) | 🟡 Groups A and B done; C–D next |
+| 7 | Terraform bootstrap | ⬜ To do |
+| 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
+
 | — | Admin review (from a screenshot review of the admin) | 🟡 Group A done; B–D next |
 | 7 | Terraform bootstrap | 🟦 Planned (see "Next up"), region ap-southeast-2 |
 | 8 | Terraform modules (AWS infrastructure) | 🟦 Planned (see "Next up") |
@@ -269,8 +273,15 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Alert problems.** A team alert still PENDING after 10 minutes is "stuck" (`alertProblem`). The inbox flags failed and stuck alerts and filters to them (`?alert=problem`); the dashboard warns. A retry first claims the row with a conditional `updateMany`, so concurrent retries send once and a SENT alert is never resent. A stuck alert may already have gone out, so resending it needs confirmation (checked on the server too). Remaining gap: if SES accepts but recording the result fails, the row is PENDING and could be resent after confirmation. SES bounce tracking (SNS) belongs to phase 8.
 - **`APP_ENV` and delivery checks.** Unset (= production) or `staging`: an https, non-local `SITE_URL` and a real `SES_FROM` are required, and reserved domains (`.example`, `.local`, `.test`, …, `src/lib/deliverability.ts`) are refused for `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL`. `APP_ENV=local` is the local stack (compose, the e2e server, the Docker smoke test) and is refused without `AWS_ENDPOINT_URL`, so it can't switch the checks off on AWS. `src/instrumentation.ts` validates at startup and exits on a bad config. Settings refuses a placeholder site email on a real deployment; the dashboard says where alerts go. **Phase 8:** don't set `APP_ENV=local` (or `AWS_ENDPOINT_URL`) in the task definition.
 
+### Group B: visual (done)
+- **Agent photos showed as empty circles.** Cause: the seed asked Unsplash for 2000px originals (about 850 KB, 4–5 s each) and the About page for 2400px. Next's image optimizer downloads the whole source and gives up after 7 s with a 504; on a cold cache Ayesha Malik's portrait timed out. Portraits now use 600px face crops (~50 KB) and listing photos 1600px (seed, plus a one-off update of the dev database after a backup). `AgentPortrait` falls back to the initials when a photo still fails, including before hydration.
+- **Uploads are normalized before they're stored** (`src/lib/image-normalize.ts`, called from `verifyAndNormalize` in finalize). A 12 MB phone photo used to be served as sent. Now: EXIF orientation applied, then all metadata (EXIF, GPS, XMP) dropped; photos and portraits at most 2400px on the long edge; 360° photos at most 4096 × 2048 and still 2:1; never enlarged; format kept. The object is rewritten under the same key with no Cache-Control (a long-cached non-CORS copy broke the 360° viewer). About 1.8 s for a 6000 × 4000 photo. `sharp` is now a runtime dependency.
+- **Form polish.** Solid save bar, and `scroll-padding-bottom` on pages with one, so a focused field is never under it (an e2e test tabs through the form at 390px). `--field` is opaque and at least 3:1 against canvas and surface in both themes (a unit test reads globals.css); inputs and secondary buttons use it. Hints at text-sm, a real "Choose photos" button (`fileButton`), and the listing form capped at `max-w-3xl`.
+- **Autofill** keeps the field's own background and the theme's text colour (tested with real Chrome autofill through the DevTools Autofill domain, in full Chromium). Scrollbars already follow `color-scheme`.
+- **Wording:** the Settings alert-address hint, the 360° photo hint, and upload hints that mention resizing and location removal.
+- **LocalStack:** the trial licence ends on 14 January 2027. Hobby (free) is non-commercial and lacks SES v2 (which the app uses) and persistence. Left as is; Moto is to be tested after group D (see the README).
+
 ### Next
-- **Group B (visual):** form polish, avatars (find the cause first), dark autofill, plain wording.
 - **Group C (listing form and type rules):** one table of which fields each property type uses, floor plan only for homes, status follows purpose, size sort (rule to be agreed), required markers, web-address redirects (migration), flow, publish checklist, map location, amenities.
 - **Group D (features):** enquiry CRM (migration), dashboard "needs attention", listings search.
 

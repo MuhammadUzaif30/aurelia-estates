@@ -63,7 +63,9 @@ export async function signInAsAdmin(page: Page) {
   await clearAdminFailures();
   await withFreshIp(page);
   await signIn(page);
-  await expect(page).toHaveURL(/\/admin$/);
+  // Password hashing is deliberately slow; with several workers signing in at once it
+  // can take longer than the default 5 s
+  await expect(page).toHaveURL(/\/admin$/, { timeout: 15_000 });
 }
 
 export const uid = () => Date.now().toString(36) + randomInt(0, 1e6).toString(36);
