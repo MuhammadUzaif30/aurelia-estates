@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { THEME_STORAGE_KEY, THEMES } from "../../src/lib/theme";
-import { A11Y, db, signInAsAdmin } from "./helpers";
+import { A11Y, db, signInAsAdmin, uid } from "./helpers";
 
 // axe-core scans against WCAG 2.2 A and AA, in both themes. Tagged @a11y, so they run at
 // desktop size (core, full) and again on a phone (mobile). Any violation fails the test,
@@ -64,10 +64,22 @@ for (const theme of THEMES) {
     });
 
     test("the main admin screens have no violations", A11Y, async ({ page }) => {
-      await signInAsAdmin(page);
-      for (const path of ["/admin", "/admin/listings", `/admin/listings/${listingId}`, "/admin/enquiries", "/admin/agents", "/admin/settings"]) {
-        await page.goto(path);
-        await expectNoViolations(page, `${theme} ${path}`);
+      // An enquiry whose email failed, so the inbox shows its error badge whatever the
+      // environment (core CI has no email, so every enquiry there fails)
+      const failed = `e2ea11y${uid()}`;
+      await db.query(
+        `INSERT INTO "Enquiry" (id, name, email, phone, message, "emailStatus", "emailError", "updatedAt")
+         VALUES ($1, 'Accessibility Check', $2, '0300 1234567', 'Scan fixture', 'FAILED', 'Throttling', now())`,
+        [failed, `${failed}@example.com`],
+      );
+      try {
+        await signInAsAdmin(page);
+        for (const path of ["/admin", "/admin/listings", `/admin/listings/${listingId}`, "/admin/enquiries", "/admin/agents", "/admin/settings"]) {
+          await page.goto(path);
+          await expectNoViolations(page, `${theme} ${path}`);
+        }
+      } finally {
+        await db.query(`DELETE FROM "Enquiry" WHERE id = $1`, [failed]);
       }
     });
   });

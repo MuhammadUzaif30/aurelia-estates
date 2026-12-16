@@ -89,7 +89,8 @@
   --tint: oklch(0.25 0.006 75); /* hover/secondary fills */
   --line: oklch(0.95 0.012 85 / 10%);
   --field: oklch(0.95 0.012 85 / 14%);
-  --danger: oklch(0.6 0.19 25);
+  /* AA (4.5:1) for small text, including on its own 12% tint (error badges) */
+  --danger: oklch(0.66 0.19 25);
   color-scheme: dark;
 }
 
@@ -105,8 +106,8 @@
   --tint: oklch(0.905 0.016 78);
   --line: oklch(0.23 0.012 60 / 12%);
   --field: oklch(0.23 0.012 60 / 20%);
-  /* Deeper than Noir's red: AA (4.5:1) for small text on canvas and surface */
-  --danger: oklch(0.52 0.19 25);
+  /* Deeper than Noir's red: AA (4.5:1) for small text on canvas, surface and its own tint */
+  --danger: oklch(0.5 0.19 25);
   color-scheme: light;
 }
 
