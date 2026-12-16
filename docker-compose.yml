@@ -1,5 +1,11 @@
 name: aurelia
 
+# `npm run db:up` / `npm run aws:up` start only Postgres / LocalStack for `npm run dev`.
+# `docker compose up --build` runs the whole stack from the production image:
+#   db → migrate (one-off, tools image) → app (runner image) on http://localhost:3000
+# Seed demo content with `npm run stack:seed`, or create only an admin with
+# `npm run stack:bootstrap` for an empty site.
+
 services:
   db:
     image: postgres:16-alpine
@@ -30,6 +36,12 @@ services:
       S3_BUCKET: ${S3_BUCKET:-aurelia-media}
     ports:
       - "4566:4566"
+    networks:
+      default:
+        # Inside the compose network this name reaches LocalStack; on the host it resolves
+        # publicly to 127.0.0.1 (the published port). One URL then works for the browser
+        # (uploads, images) and for the app container (presigning, HeadObject).
+        aliases: [localhost.localstack.cloud]
     volumes:
       - ./docker/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
       - localstack-data:/var/lib/localstack
@@ -39,6 +51,66 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+
+  # One-off: apply migrations, then exit. Also used for stack:seed and stack:bootstrap.
+  # The tools image is for one-off tasks only; it is never a long-running service.
+  migrate:
+    build: { context: ., target: tools }
+    image: aurelia-tools:local
+    environment:
+      DATABASE_URL: postgresql://aurelia:aurelia@db:5432/aurelia?schema=public
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@aurelia.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-change-me-locally}
+      # db:seed refuses production mode; seeding the local stack is development use
+      NODE_ENV: development
+      IP_HASH_SALT: ${IP_HASH_SALT:-local-compose-ip-hash-salt}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    build: { context: ., target: runner }
+    image: aurelia-app:local
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgresql://aurelia:aurelia@db:5432/aurelia?schema=public
+      SITE_URL: http://localhost:${APP_PORT:-3000}
+      # LOCAL ONLY. Never use these values outside docker compose on your own machine:
+      # production values come from AWS Secrets Manager (phase 8). Override them in .env.
+      SESSION_SECRET: ${SESSION_SECRET:-local-compose-session-secret-not-for-production}
+      IP_HASH_SALT: ${IP_HASH_SALT:-local-compose-ip-hash-salt}
+      TRUST_PROXY_HOPS: "0"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # LocalStack through its network alias (see the localstack service)
+      AWS_REGION: ${AWS_REGION:-me-central-1}
+      AWS_ENDPOINT_URL: http://localhost.localstack.cloud:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      S3_BUCKET: ${S3_BUCKET:-aurelia-media}
+      S3_PUBLIC_URL: http://localhost.localstack.cloud:4566/${S3_BUCKET:-aurelia-media}
+      SES_FROM: ${SES_FROM:-Aurelia Estates <no-reply@aurelia.local>}
+      ENQUIRY_NOTIFY_EMAIL: ${ENQUIRY_NOTIFY_EMAIL:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      # Optional: without LOCALSTACK_AUTH_TOKEN LocalStack exits; the site still runs, and
+      # uploads and email fail with clear errors.
+      localstack: { condition: service_started, required: false }
+    # Hardening the production task mirrors: read-only root, writable caches only
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+      - /app/.next/server/route-cache:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/db').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+    restart: unless-stopped
 
 volumes:
   db-data:

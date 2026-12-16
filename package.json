@@ -18,6 +18,10 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "aws:up": "docker compose up -d --wait localstack",
+    "stack:up": "docker compose up -d --build --wait app",
+    "stack:seed": "docker compose run --rm migrate npx prisma db seed",
+    "stack:bootstrap": "docker compose run --rm migrate npm run admin:bootstrap",
+    "stack:down": "docker compose down",
     "media:reconcile": "tsx scripts/media-reconcile.ts"
   },
   "dependencies": {
