@@ -1,14 +1,22 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { INBOX_PAGE_SIZE, inboxOrderBy, type InboxQuery } from "@/lib/enquiry-schema";
+import { STALE_PENDING_MS } from "@/lib/mail-templates";
 import { publishProblems } from "@/lib/listing-schema";
 import { prisma } from "@/lib/prisma";
 
 // Admin reads: uncached on purpose (admins must see their own writes, drafts included).
 // Callers must have passed requireAdmin() first.
 
-export async function getDashboard() {
-  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete] = await Promise.all([
+/** Leads whose team alert failed, or has been PENDING too long (the same rule as alertProblem). */
+export function alertProblemWhere(now: Date): Prisma.EnquiryWhereInput {
+  return {
+    OR: [{ emailStatus: "FAILED" }, { emailStatus: "PENDING", updatedAt: { lte: new Date(now.getTime() - STALE_PENDING_MS) } }],
+  };
+}
+
+export async function getDashboard(now: Date) {
+  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems] = await Promise.all([
     prisma.property.count({ where: { published: true } }),
     prisma.property.count({ where: { published: false } }),
     prisma.enquiry.count({ where: { status: "NEW" } }),
@@ -18,8 +26,9 @@ export async function getDashboard() {
       select: { id: true, name: true, status: true, createdAt: true, property: { select: { title: true } } },
     }),
     getLiveListingsMissingDetails(),
+    prisma.enquiry.count({ where: alertProblemWhere(now) }),
   ]);
-  return { published, drafts, newEnquiries, recentEnquiries, liveIncomplete };
+  return { published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems };
 }
 
 /**
@@ -93,7 +102,7 @@ export async function getListingFormOptions() {
   return { agents, areas: areas.map((a) => a.area).filter(Boolean) };
 }
 
-export async function getInbox(query: InboxQuery) {
+export async function getInbox(query: InboxQuery, now: Date) {
   const search: Prisma.EnquiryWhereInput = query.q
     ? {
         OR: [
@@ -105,9 +114,10 @@ export async function getInbox(query: InboxQuery) {
         ],
       }
     : {};
-  const where: Prisma.EnquiryWhereInput = { ...search, ...(query.status ? { status: query.status } : {}) };
+  const alert = query.alert ? alertProblemWhere(now) : {};
+  const where: Prisma.EnquiryWhereInput = { AND: [search, alert, query.status ? { status: query.status } : {}] };
 
-  const [total, rows, byStatus, failedEmails] = await Promise.all([
+  const [total, rows, byStatus, alertProblems] = await Promise.all([
     prisma.enquiry.count({ where }),
     prisma.enquiry.findMany({
       where,
@@ -122,15 +132,16 @@ export async function getInbox(query: InboxQuery) {
         status: true,
         emailStatus: true,
         createdAt: true,
+        updatedAt: true,
         property: { select: { title: true } },
       },
     }),
-    prisma.enquiry.groupBy({ by: ["status"], where: search, _count: { _all: true } }),
-    prisma.enquiry.count({ where: { emailStatus: "FAILED" } }),
+    prisma.enquiry.groupBy({ by: ["status"], where: { AND: [search, alert] }, _count: { _all: true } }),
+    prisma.enquiry.count({ where: alertProblemWhere(now) }),
   ]);
 
   const counts = Object.fromEntries(byStatus.map((g) => [g.status, g._count._all])) as Partial<Record<string, number>>;
-  return { total, rows, counts, failedEmails, pages: Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE)) };
+  return { total, rows, counts, alertProblems, pages: Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE)) };
 }
 
 export async function getEnquiry(id: string) {

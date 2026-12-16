@@ -25,7 +25,7 @@ export default function DashboardPage() {
 
 async function DashboardPageContent() {
   const admin = await requireAdmin();
-  const d = await getDashboard();
+  const d = await getDashboard(new Date());
 
   const stats = [
     { label: "Live listings", value: d.published, href: "/admin/listings" },
@@ -57,6 +57,17 @@ async function DashboardPageContent() {
           </div>
         ))}
       </dl>
+
+      {d.alertProblems > 0 && (
+        <p role="status" className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-destructive bg-surface px-5 py-4">
+          <span className="font-medium">
+            {d.alertProblems === 1 ? "1 lead" : `${d.alertProblems} leads`} got no team alert email.
+          </span>
+          <Link href="/admin/enquiries?alert=problem" className="text-sm text-brand underline-offset-4 hover:underline">
+            Review {d.alertProblems === 1 ? "it" : "them"}
+          </Link>
+        </p>
+      )}
 
       {d.liveIncomplete.length > 0 && (
         <section aria-labelledby="live-incomplete-heading" className="mt-8 border-l-2 border-destructive bg-surface px-5 py-4">

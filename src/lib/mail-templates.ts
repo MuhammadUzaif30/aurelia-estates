@@ -49,9 +49,30 @@ export function emailStatusAfter(current: EmailStatusValue, outcome: "sent" | "f
   return outcome === "sent" ? "SENT" : "FAILED";
 }
 
-/** Whether the admin may trigger another alert attempt. */
-export function canRetryAlert(status: EmailStatusValue): boolean {
-  return status === "FAILED";
+/**
+ * How long an alert may stay PENDING before it counts as stuck. The first send runs in
+ * after() right after the enquiry is stored and takes seconds; a row still PENDING
+ * after this long means the server stopped before sending or before recording the result.
+ */
+export const STALE_PENDING_MS = 10 * 60 * 1000;
+
+/**
+ * Why a lead's team alert needs attention: "failed" (SES refused it, so it was not sent)
+ * or "stuck" (PENDING too long: it may or may not have gone out). null when fine.
+ */
+export function alertProblem(status: EmailStatusValue, updatedAt: Date, now: Date = new Date()): "failed" | "stuck" | null {
+  if (status === "FAILED") return "failed";
+  if (status === "PENDING" && now.getTime() - updatedAt.getTime() >= STALE_PENDING_MS) return "stuck";
+  return null;
+}
+
+/**
+ * Whether the admin may trigger another alert attempt. A sent alert never is; a stuck one
+ * only after confirming that it may already have been sent.
+ */
+export function canRetryAlert(status: EmailStatusValue, updatedAt: Date, opts: { now?: Date; confirmedStuck?: boolean } = {}): boolean {
+  const problem = alertProblem(status, updatedAt, opts.now);
+  return problem === "failed" || (problem === "stuck" && opts.confirmedStuck === true);
 }
 
 type AlertInput = {

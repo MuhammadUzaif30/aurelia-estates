@@ -3,12 +3,14 @@ import { Badge } from "@/components/admin/fields";
 import { DealStatus, EnquiryUpdateForm, RetryEmailButton } from "@/components/admin/enquiry-controls";
 import { mailtoHref, telHref, whatsappHref } from "@/lib/contact-links";
 import { formatDateTime } from "@/lib/format";
+import { alertProblem } from "@/lib/mail-templates";
 import type { getEnquiry } from "@/lib/admin-queries";
 
 type Enquiry = NonNullable<Awaited<ReturnType<typeof getEnquiry>>>;
 
-export function EnquiryDetail({ enquiry: e, closeHref }: { enquiry: Enquiry; closeHref: string }) {
+export function EnquiryDetail({ enquiry: e, closeHref, now }: { enquiry: Enquiry; closeHref: string; now: Date }) {
   const wa = whatsappHref(e.phone);
+  const problem = alertProblem(e.emailStatus, e.updatedAt, now);
   const subject = e.property ? `Your enquiry about ${e.property.title}` : "Your enquiry";
 
   return (
@@ -66,15 +68,26 @@ export function EnquiryDetail({ enquiry: e, closeHref }: { enquiry: Enquiry; clo
       <div className="mt-5 flex flex-wrap items-center gap-3 text-sm">
         <span className="meta-label">Team alert</span>
         {e.emailStatus === "SENT" && <Badge tone="muted">Emailed</Badge>}
-        {e.emailStatus === "PENDING" && <Badge tone="muted">Not sent yet</Badge>}
-        {e.emailStatus === "FAILED" && (
+        {e.emailStatus === "PENDING" && !problem && <Badge tone="muted">Sending</Badge>}
+        {problem === "stuck" && (
+          <>
+            <Badge tone="alert">Not sent</Badge>
+            <RetryEmailButton id={e.id} stuck />
+          </>
+        )}
+        {problem === "failed" && (
           <>
             <Badge tone="alert">Email failed</Badge>
             <RetryEmailButton id={e.id} />
           </>
         )}
       </div>
-      {e.emailStatus === "FAILED" && e.emailError && <p className="mt-1 text-xs text-subtle">{e.emailError}</p>}
+      {problem === "failed" && e.emailError && <p className="mt-1 text-xs text-subtle">{e.emailError}</p>}
+      {problem === "stuck" && (
+        <p className="mt-1 text-xs text-subtle">
+          The server stopped before this alert was sent, or before it recorded that it was. Call the buyer, or resend it.
+        </p>
+      )}
 
       <EnquiryUpdateForm key={e.id} id={e.id} status={e.status} notes={e.notes ?? ""} />
 
