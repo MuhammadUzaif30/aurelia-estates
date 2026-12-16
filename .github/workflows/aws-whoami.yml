@@ -1,0 +1,29 @@
+name: AWS whoami
+
+# Manual check that GitHub's OIDC sign-in reaches AWS from main, for both CI roles.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  whoami:
+    name: Assume ${{ matrix.role }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [plan, apply]
+    steps:
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ matrix.role == 'plan' && vars.AWS_PLAN_ROLE_ARN || vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-whoami-${{ matrix.role }}-${{ github.run_id }}
+
+      - run: aws sts get-caller-identity --query Arn --output text
