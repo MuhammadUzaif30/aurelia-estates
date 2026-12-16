@@ -175,7 +175,7 @@ test("a failed alert is flagged in the inbox and can be retried", AWS, async ({ 
 
   await signInAsAdmin(page);
   await page.goto(`/admin/enquiries?q=${encodeURIComponent(email)}`);
-  await expect(page.getByText(/got no email alert/)).toBeVisible();
+  await expect(page.getByText(/got no team alert email/)).toBeVisible();
   const row = page.getByRole("region", { name: "Enquiries" }).getByRole("listitem").first();
   await expect(row).toContainText("Email failed");
   await row.getByRole("link").click();
@@ -186,4 +186,31 @@ test("a failed alert is flagged in the inbox and can be retried", AWS, async ({ 
   await expect(detail.getByText("Emailed")).toBeVisible();
   await expect(row).not.toContainText("Email failed");
   expect(await emailStatus(email)).toBe("SENT");
+});
+
+test("two simultaneous retries of a failed alert send it exactly once", AWS, async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const email = `e2e-${uid()}@example.com`;
+  await submitEnquiry(page, { name: "Rami Twice", email, message: "Please call me" });
+  await expect.poll(() => emailStatus(email), { timeout: 15_000 }).toBe("SENT");
+  const alertsFor = async () => (await sesMessages()).filter((m) => to(NOTIFY)(m) && (m.Body.text_part ?? "").includes(email)).length;
+  const before = await alertsFor();
+  await db.query(`update "Enquiry" set "emailStatus" = 'FAILED', "emailError" = 'Throttling' where email = $1`, [email]);
+  const { rows } = await db.query(`select id from "Enquiry" where email = $1`, [email]);
+
+  await signInAsAdmin(page);
+  const second = await context.newPage();
+  const retry = (p: Page) => p.getByRole("article", { name: "Rami Twice" }).getByRole("button", { name: "Retry email" });
+  for (const p of [page, second]) {
+    await p.goto(`/admin/enquiries?id=${rows[0].id}`);
+    await expect(retry(p)).toBeVisible();
+  }
+  await Promise.all([retry(page).click(), retry(second).click()]);
+
+  await expect.poll(() => emailStatus(email), { timeout: 15_000 }).toBe("SENT");
+  // Give a second send time to show up if one had slipped through
+  await page.waitForTimeout(1500);
+  expect(await alertsFor()).toBe(before + 1);
+  await context.close();
 });

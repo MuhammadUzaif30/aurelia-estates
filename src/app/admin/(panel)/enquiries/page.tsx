@@ -5,6 +5,7 @@ import { EnquiryDetail } from "@/components/admin/enquiry-detail";
 import { PageHeader } from "@/components/admin/page-header";
 import { getEnquiry, getInbox } from "@/lib/admin-queries";
 import { formatDateTimeShort } from "@/lib/format";
+import { alertProblem } from "@/lib/mail-templates";
 import { requireAdmin } from "@/lib/auth";
 import { ENQUIRY_STATUS_LABEL, ENQUIRY_STATUSES, inboxHref, parseInboxQuery } from "@/lib/enquiry-schema";
 import { cn } from "@/lib/utils";
@@ -28,19 +29,35 @@ export default function EnquiriesPage(props: PageProps<"/admin/enquiries">) {
 async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquiries">) {
   await requireAdmin();
   const query = parseInboxQuery(await searchParams);
-  const [inbox, selected] = await Promise.all([getInbox(query), query.id ? getEnquiry(query.id) : null]);
+  const now = new Date();
+  const [inbox, selected] = await Promise.all([getInbox(query, now), query.id ? getEnquiry(query.id) : null]);
   const all = Object.values(inbox.counts).reduce<number>((a, b) => a + (b ?? 0), 0);
 
   return (
     <>
-      <PageHeader
-        title="Enquiries"
-        intro={
-          inbox.failedEmails > 0
-            ? `${inbox.failedEmails} lead${inbox.failedEmails === 1 ? "" : "s"} got no email alert. Look for the “Email failed” badge.`
-            : "Newest first. Every lead is emailed to the team as it arrives."
-        }
-      />
+      <PageHeader title="Enquiries" intro="Newest first. Every lead is emailed to the team as it arrives." />
+
+      {(inbox.alertProblems > 0 || query.alert) && (
+        <p role="status" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-destructive bg-surface px-4 py-3 text-sm">
+          {query.alert ? (
+            <>
+              <span>Showing leads whose team alert failed or never went out.</span>
+              <Link href={inboxHref(query, { alert: undefined, page: 1, id: undefined })} className="text-brand underline-offset-4 hover:underline">
+                Show all leads
+              </Link>
+            </>
+          ) : (
+            <>
+              <span>
+                {inbox.alertProblems === 1 ? "1 lead" : `${inbox.alertProblems} leads`} got no team alert email.
+              </span>
+              <Link href={inboxHref(query, { alert: "problem", page: 1, id: undefined })} className="text-brand underline-offset-4 hover:underline">
+                Show {inbox.alertProblems === 1 ? "it" : "them"}
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       <nav aria-label="Filter by status" className="-mx-1 mb-5 flex gap-1 overflow-x-auto pb-1">
         {[undefined, ...ENQUIRY_STATUSES].map((s) => {
@@ -65,6 +82,7 @@ async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquirie
 
       <form action="/admin/enquiries" role="search" className="mb-6 flex gap-2">
         {query.status && <input type="hidden" name="status" value={query.status} />}
+        {query.alert && <input type="hidden" name="alert" value={query.alert} />}
         <label htmlFor="q" className="sr-only">
           Search enquiries
         </label>
@@ -77,7 +95,7 @@ async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquirie
       <div className={cn("grid gap-8", selected && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]")}>
         {selected && (
           <div className="lg:order-2">
-            <EnquiryDetail enquiry={selected} closeHref={inboxHref(query, { id: undefined })} />
+            <EnquiryDetail enquiry={selected} closeHref={inboxHref(query, { id: undefined })} now={now} />
           </div>
         )}
         <section aria-label="Enquiries" className="min-w-0 lg:order-1">
@@ -110,7 +128,8 @@ async function EnquiriesPageContent({ searchParams }: PageProps<"/admin/enquirie
                       </time>
                       <span className="flex flex-wrap gap-1.5 sm:justify-end">
                         {e.status === "NEW" ? <Badge tone="brand">New</Badge> : <Badge tone="muted">{ENQUIRY_STATUS_LABEL[e.status]}</Badge>}
-                        {e.emailStatus === "FAILED" && <Badge tone="alert">Email failed</Badge>}
+                        {alertProblem(e.emailStatus, e.updatedAt, now) === "failed" && <Badge tone="alert">Email failed</Badge>}
+                        {alertProblem(e.emailStatus, e.updatedAt, now) === "stuck" && <Badge tone="alert">Alert not sent</Badge>}
                       </span>
                     </div>
                   </Link>
