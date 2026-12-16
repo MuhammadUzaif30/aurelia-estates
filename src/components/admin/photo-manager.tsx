@@ -17,7 +17,7 @@ import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
 import { deleteImage, reorderImages, updateImageAlt } from "@/app/admin/actions/media";
 import { controlClass, fileButton } from "@/components/admin/fields";
 import { uploadFile } from "@/components/admin/upload-client";
-import { UPLOAD_RULES } from "@/lib/upload-policy";
+import { PHOTO_MAX_EDGE, UPLOAD_RULES } from "@/lib/upload-policy";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
@@ -119,7 +119,8 @@ export function PhotoManager({ propertyId, photos }: { propertyId: string; photo
           />
         </label>
         <p className="text-sm text-subtle">
-          JPEG, PNG or WebP, at least {UPLOAD_RULES.photo.minWidth} px wide, up to {maxMb} MB each.
+          JPEG, PNG or WebP, at least {UPLOAD_RULES.photo.minWidth} px wide, up to {maxMb} MB each. Large photos are scaled
+          down to {PHOTO_MAX_EDGE} px, and location data is removed.
         </p>
       </div>
 

@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { removeTour } from "@/app/admin/actions/media";
 import { fileButton } from "@/components/admin/fields";
 import { readDimensions, uploadFile } from "@/components/admin/upload-client";
-import { isTourRatio, TOUR_MAX, UPLOAD_RULES } from "@/lib/upload-policy";
+import { isTourRatio, TOUR_MAX, TOUR_STORED_MAX, UPLOAD_RULES } from "@/lib/upload-policy";
 import { useHydrated } from "@/lib/use-hydrated";
 
 export function TourManager({ propertyId, tourUrl, publicPath }: { propertyId: string; tourUrl: string | null; publicPath?: string }) {
@@ -80,9 +80,10 @@ export function TourManager({ propertyId, tourUrl, publicPath }: { propertyId: s
           onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])}
         />
       </label>
-      <p className="text-xs text-subtle">
-        An equirectangular JPEG (2:1, e.g. from an Insta360 or Ricoh Theta), up to {TOUR_MAX.width} × {TOUR_MAX.height} and{" "}
-        {UPLOAD_RULES.tour.maxBytes / 1024 / 1024} MB.
+      <p className="text-sm text-subtle">
+        A 360° photo from a 360° camera (such as an Insta360 or Ricoh Theta) or a phone&apos;s photo sphere mode: a JPEG
+        exactly twice as wide as it is tall, up to {TOUR_MAX.width} × {TOUR_MAX.height} and {UPLOAD_RULES.tour.maxBytes / 1024 / 1024} MB.
+        Larger ones are stored at {TOUR_STORED_MAX.width} × {TOUR_STORED_MAX.height}, and location data is removed.
       </p>
       {status && <p className="text-sm text-subtle" aria-live="polite">{status}</p>}
       {error && (
