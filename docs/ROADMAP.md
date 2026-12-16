@@ -200,7 +200,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
 - **Health:** `GET /api/health` is liveness only (no database). `GET /api/health/db` runs `SELECT 1` with a 2 s timeout and returns 503 `{"status":"error","db":"unavailable"}` with no details. Both are `no-store`.
 - **Dockerfile:** `deps` → `builder` → `tools` / `runner`, on `node:22-bookworm-slim` pinned by digest.
     - **runner:** standalone output, Debian security updates applied at build (the base image lagged fixable HIGH CVEs in zlib, util-linux and shadow), uid 1000, no npm/yarn/corepack, writable only `.next/cache` and `.next/server/route-cache` (works with a read-only root plus tmpfs), and a `HEALTHCHECK` on `/api/health`. About 425 MB.
-    - **tools:** one-off tasks only (migrate, bootstrap, reconcile, local seed).
+    - **tools:** one-off tasks only, run as plain binaries with no npm in the image: `prisma migrate deploy` (the default command), `tsx scripts/admin-bootstrap.ts`, `tsx scripts/media-reconcile.ts`, and `prisma db seed` locally. Debian security updates are applied, and `effect` is overridden to 3.22.1 (a `@prisma/config` pin with a HIGH CVE).
     - **Build:** placeholder env is set only inside the build `RUN`; `.dockerignore` keeps `.env*` out, and standalone `.env` copies are deleted.
 - **Compose:** `migrate` (tools) runs after `db` is healthy, and `app` (runner) starts after it.
     - **Hardening:** a read-only root, tmpfs caches, `cap_drop: ALL` and `no-new-privileges`.
@@ -208,7 +208,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **npm scripts:** `stack:up`, `stack:seed`, `stack:bootstrap`, `stack:down`.
 - **CI:**
     - The `check` job has no Postgres.
-    - The new `docker` job runs hadolint, builds both targets with the GHA cache, then runs Trivy: gating (fixable CRITICAL/HIGH) on `runner`, report only on `tools`. Then `scripts/docker-smoke.sh` runs against a fresh empty database. It checks health, that no demo content shows, real 404s, the runtime CSP, the non-root user, and that `/api/health/db` returns 503 after the database stops.
+    - The new `docker` job runs hadolint, builds both targets with the GHA cache, then runs Trivy: gating (fixable CRITICAL/HIGH) on both images. Then `scripts/docker-smoke.sh` runs against a fresh empty database. It checks health, that no demo content shows, real 404s, the runtime CSP, the non-root user, and that `/api/health/db` returns 503 after the database stops.
     - `.github/dependabot.yml` updates npm (minor/patch grouped), GitHub Actions and the Docker base digest weekly. Third-party actions are pinned by SHA.
 - **Tests:**
     - **Unit:** build guard, slug presence cache (TTLs, LRU eviction, fail open on error and on timeout), CSP, media URL.
@@ -238,7 +238,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
   - **CORS:** limited to the site origin, for presigned POSTs.
   - **App role permissions:** `s3:PutObject` and `s3:PutObjectTagging` (needed to sign the POST policy), `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectTagging`, and `s3:ListBucket` for reconcile, all scoped to the media bucket.
   - **SES:** verified domain with DKIM/SPF/DMARC, production access (out of the sandbox), `ses:SendEmail` for the app role.
-  - **First admin:** run `npm run admin:bootstrap` as a one-off ECS task with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from Secrets Manager, never `db:seed` (see README, "Admin access").
+  - **First admin:** run the `tools` image as a one-off ECS task with the command `tsx scripts/admin-bootstrap.ts` (the image has no npm), with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from Secrets Manager, never `db:seed` (see README, "Admin access").
   - **App config:** `TRUST_PROXY_HOPS=1` behind the ALB; `SESSION_SECRET` and `IP_HASH_SALT` come from Secrets Manager.
   - **Health:** the ALB target group checks `/api/health`; block `/api/health/db` from the internet (listener rule or WAF).
   - **Caching across tasks:** see "Carried into phase 8" under phase 6.

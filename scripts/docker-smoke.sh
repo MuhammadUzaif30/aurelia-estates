@@ -38,7 +38,7 @@ for _ in $(seq 1 60); do
 done
 
 echo "== migrate (tools image, fresh database, no seed)"
-docker run --rm --network "$NET" -e DATABASE_URL="$DB_URL" "$TOOLS_IMAGE" npx prisma migrate deploy
+docker run --rm --network "$NET" -e DATABASE_URL="$DB_URL" "$TOOLS_IMAGE" prisma migrate deploy
 
 echo "== start app (read-only root, tmpfs caches, no capabilities)"
 docker run -d --name "$RUN-app" --network "$NET" -p "127.0.0.1:$PORT:3000" \

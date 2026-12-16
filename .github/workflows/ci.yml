@@ -94,14 +94,15 @@ jobs:
           exit-code: "1"
           format: table
 
-      # Report only: the tools image runs one-off tasks (migrate, bootstrap, reconcile), never traffic
-      - name: Scan tools image (report only)
+      # Also gating: the tools image runs one-off tasks (migrate, bootstrap, reconcile) with
+      # database credentials, so it gets the same bar
+      - name: Scan tools image (gating)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: aurelia-tools:ci
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: "0"
+          exit-code: "1"
           format: table
 
       - name: Smoke test against a fresh empty database

@@ -46,7 +46,19 @@ RUN DATABASE_URL=postgresql://build:build@127.0.0.1:1/none \
 # ── tools: one-off tasks (migrations, admin bootstrap, media reconcile) ───────
 FROM ${NODE_IMAGE} AS tools
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production NPM_CONFIG_UPDATE_NOTIFIER=false
+# Project binaries (prisma, tsx) on PATH, so tasks run without npm:
+#   prisma migrate deploy · tsx scripts/admin-bootstrap.ts · tsx scripts/media-reconcile.ts
+#   prisma db seed (local only)
+ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production PATH=/app/node_modules/.bin:$PATH
+# Same patching as runner: Debian security fixes, and no package manager (the base image's
+# bundled npm carries a vulnerable tar that no npm release has updated yet).
+# hadolint ignore=DL3005
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json package-lock.json prisma.config.ts tsconfig.json ./
 COPY --chown=node:node prisma ./prisma
@@ -55,7 +67,7 @@ COPY --chown=node:node src ./src
 COPY --from=deps --chown=node:node /app/src/generated ./src/generated
 # The image's "node" user, numeric so runAsNonRoot-style checks can verify it
 USER 1000:1000
-CMD ["npx", "prisma", "migrate", "deploy"]
+CMD ["prisma", "migrate", "deploy"]
 
 # ── runner: the web app ───────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runner

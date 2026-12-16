@@ -19,8 +19,8 @@
     "test:e2e": "playwright test",
     "aws:up": "docker compose up -d --wait localstack",
     "stack:up": "docker compose up -d --build --wait app",
-    "stack:seed": "docker compose run --rm migrate npx prisma db seed",
-    "stack:bootstrap": "docker compose run --rm migrate npm run admin:bootstrap",
+    "stack:seed": "docker compose run --rm migrate prisma db seed",
+    "stack:bootstrap": "docker compose run --rm migrate tsx scripts/admin-bootstrap.ts",
     "stack:down": "docker compose down",
     "media:reconcile": "tsx scripts/media-reconcile.ts"
   },
@@ -82,5 +82,8 @@
     "esbuild@0.28.2": true,
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true
+  },
+  "overrides": {
+    "effect": "3.22.1"
   }
 }
