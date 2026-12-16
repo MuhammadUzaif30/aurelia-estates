@@ -58,6 +58,14 @@ docker compose stop app   # stop the app; db and LocalStack keep running for `np
 - **Health.** `GET /api/health` is liveness (no database), for the load balancer and the container `HEALTHCHECK`. `GET /api/health/db` checks the database (503 when it's unreachable) and is for deploy gates and compose only; it is not meant to be public.
 - **Smoke test.** `scripts/docker-smoke.sh` runs the image against a fresh, empty database. CI runs it on every PR, along with hadolint and a Trivy scan: the scan fails the build on fixable critical or high CVEs in either image. The `tools` image includes `openssl` so the Prisma CLI can detect libssl; the app image doesn't need it.
 
+## Running more than one app task
+
+Each app task keeps its own in-memory cache: the `"use cache"` data, the ISR pages and the listing-slug lookups. An admin edit refreshes only the task that handled it, so other tasks can serve the old content until their copies expire (issue #9).
+
+- **Staging runs one task**, so the question doesn't arise.
+- **Prod runs two tasks only for demos,** with a short `cacheLife` on public data so the tasks converge within minutes of an edit.
+- **The alternative, not built:** a shared cache. Next.js's `cacheHandlers` option can point the `"use cache"` layer at a shared store such as Redis on ElastiCache, and `refreshTags()` then invalidates tags on every task at once. It gives instant consistency across any number of tasks, for about $15 a month more (the smallest ElastiCache node) plus a cache-handler module. Worth it if the site ever needs more than one task all the time.
+
 ## Admin access
 
 There is a single admin role; accounts are created from the command line, never from the site.
