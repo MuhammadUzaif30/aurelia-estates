@@ -60,6 +60,9 @@ next-env.d.ts
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
+*.tfplan.json
+.terraform.tfstate.lock.info
 crash.log
 crash.*.log
 terraform.tfvars

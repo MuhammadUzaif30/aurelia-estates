@@ -31,6 +31,8 @@ Then confirm the subscription email AWS sends to `alert_email`.
 
 ## After the first apply: move the state into the bucket
 
+Done on 2026-12-17: the state is at `s3://aurelia-tfstate-525954222038-ap-southeast-2/bootstrap/terraform.tfstate`, and `backend.tf` is committed. For the record (or to rebuild elsewhere):
+
 1. Add `backend.tf`:
 
    ```hcl
@@ -50,7 +52,7 @@ Then confirm the subscription email AWS sends to `alert_email`.
 
 ## GitHub repository variables
 
-Set these from `terraform output`. None of them is a secret.
+These are set from `terraform output`. None of them is a secret.
 
 | Variable | Output |
 | --- | --- |
@@ -75,3 +77,5 @@ Set these from `terraform output`. None of them is a secret.
 | --- | --- |
 | `aurelia-gha-plan` | pull requests and `main` |
 | `aurelia-gha-apply` | `main`, and the `staging` and `prod` environments; never a pull request |
+
+The `oidc` job in `terraform.yml` checks both on every same-repository pull request. The `AWS whoami` workflow (run by hand from main) assumes each role.
