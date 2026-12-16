@@ -54,3 +54,17 @@ next-env.d.ts
 /.claude/
 /.windsurf/
 /skills-lock.json
+
+# Terraform: local state, plugins, plans and variable files (they hold personal values)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfplan.json
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
+terraform.tfvars
+*.auto.tfvars
+!*.tfvars.example

@@ -1,0 +1,104 @@
+name: Terraform
+
+# Static checks for infra/ (no AWS access), plus an OIDC check on same-repository pull
+# requests: the read-only plan role must work, and the apply role must be refused.
+# The bootstrap stack is never planned or applied here: only the owner applies it.
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Terraform (fmt, validate, tflint, checkov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [infra/bootstrap]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: terraform validate
+        working-directory: ${{ matrix.stack }}
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate -no-color
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # rate limit for downloading the AWS ruleset only
+        run: |
+          docker run --rm -e GITHUB_TOKEN -v "$PWD:/data" -w "/data/${{ matrix.stack }}" --entrypoint sh \
+            ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc \
+            -c 'tflint --init --config /data/infra/.tflint.hcl && tflint --config /data/infra/.tflint.hcl --format compact'
+
+      - name: checkov
+        run: |
+          docker run --rm -v "$PWD:/data" -w /data \
+            bridgecrew/checkov:3.4.15@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc \
+            -d "${{ matrix.stack }}" --framework terraform --compact --quiet --download-external-modules false
+
+  oidc:
+    name: AWS OIDC (plan role allowed, apply role refused)
+    # Fork PRs never get an OIDC token; skip them rather than fail
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Assume the plan role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-plan-${{ github.run_id }}
+
+      - name: Plan role can read the state bucket
+        env:
+          BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          aws sts get-caller-identity --query Arn --output text
+          aws s3api head-bucket --bucket "$BUCKET"
+
+      - name: Try the apply role (must fail on a pull request)
+        if: github.event_name == 'pull_request'
+        id: apply
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-apply-${{ github.run_id }}
+          unset-current-credentials: true
+
+      - name: The apply role was refused
+        if: github.event_name == 'pull_request'
+        env:
+          OUTCOME: ${{ steps.apply.outcome }}
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::A pull request could assume the apply role; check its trust policy"
+            exit 1
+          fi
+          echo "Apply role refused, as intended"
