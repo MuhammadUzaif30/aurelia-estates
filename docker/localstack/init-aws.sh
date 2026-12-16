@@ -6,7 +6,7 @@
 set -euo pipefail
 
 BUCKET="${S3_BUCKET:-aurelia-media}"
-REGION="${AWS_DEFAULT_REGION:-me-central-1}"
+REGION="${AWS_DEFAULT_REGION:-ap-southeast-2}"
 SENDER="${SES_SENDER:-no-reply@aurelia.local}"
 NOTIFY="${SES_NOTIFY:-hello@aurelia.example}"
 

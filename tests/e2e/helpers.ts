@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { Pool } from "pg";
+import { DEFAULT_AWS_REGION } from "../../src/lib/env-schema";
 import { saltedHash } from "../../src/lib/ip";
 import { normaliseEmail } from "../../src/lib/login-throttle";
 import { makeImage } from "../support/images";
@@ -90,7 +91,7 @@ export async function fixtureFile(name: string, content: { width: number; height
 }
 
 const s3 = new S3Client({
-  region: process.env.AWS_REGION ?? "me-central-1",
+  region: process.env.AWS_REGION || DEFAULT_AWS_REGION,
   ...(process.env.AWS_ENDPOINT_URL ? { endpoint: process.env.AWS_ENDPOINT_URL, forcePathStyle: true } : {}),
 });
 

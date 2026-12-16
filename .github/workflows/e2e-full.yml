@@ -33,7 +33,7 @@ jobs:
       IP_HASH_SALT: ci-only-ip-hash-salt
       NEXT_TELEMETRY_DISABLED: "1"
       # LocalStack stand-ins; it accepts any credentials
-      AWS_REGION: me-central-1
+      AWS_REGION: ap-southeast-2
       AWS_ENDPOINT_URL: http://localhost:4566
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test

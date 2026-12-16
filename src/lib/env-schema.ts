@@ -4,6 +4,14 @@ import { z } from "zod";
 
 const DEV_SECRET = "local-dev-session-secret-not-for-production";
 
+/**
+ * The project's AWS region (Sydney): the one region the account's organization policy
+ * allows for these services. CloudFront, WAF and ACM-for-CloudFront live in us-east-1.
+ * me-central-1 (the original default) isn't enabled for the account. Scripts and tests
+ * fall back to this value too.
+ */
+export const DEFAULT_AWS_REGION = "ap-southeast-2";
+
 const optionalUrl = z
   .string()
   .trim()
@@ -30,7 +38,11 @@ const base = z.object({
   IP_HASH_SALT: z.string().optional(),
   /** Number of trusted reverse proxies in front of the app (e.g. 1 behind an ALB). 0 ignores X-Forwarded-For. */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-  AWS_REGION: z.string().default("me-central-1"),
+  AWS_REGION: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, "Use a region code such as ap-southeast-2")
+    .default(DEFAULT_AWS_REGION),
   /** Set only for LocalStack (http://localhost:4566); unset on AWS. */
   AWS_ENDPOINT_URL: optionalUrl,
   S3_BUCKET: z.string().default("aurelia-media"),
