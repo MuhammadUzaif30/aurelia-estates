@@ -40,6 +40,30 @@ jobs:
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
+  # Secrets scan of the commits this push or PR adds (docs included), with gitleaks
+  # pinned by digest. --redact keeps any finding's value out of the log.
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # A new branch or an unknown base: scan the whole history
+          range="$BASE..$HEAD"
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$HEAD"; fi
+          echo "Scanning $range"
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --log-opts="$range" --redact --no-banner --exit-code 1 .
+
   check:
     name: Lint, types, unit tests, build
     runs-on: ubuntu-latest
@@ -125,8 +149,9 @@ jobs:
         with:
           browser: preinstalled
 
-      - name: Playwright (core)
-        run: npx playwright test --project=core
+      # core at desktop size, plus mobile: phone-only tests and the accessibility scans again
+      - name: Playwright (core and mobile)
+        run: npx playwright test --project=core --project=mobile
 
       - name: Upload report and traces
         if: failure()

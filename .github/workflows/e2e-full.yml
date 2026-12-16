@@ -60,8 +60,8 @@ jobs:
 
       - uses: ./.github/actions/e2e-setup
 
-      - name: Playwright (full)
-        run: npx playwright test --project=full
+      - name: Playwright (full and mobile)
+        run: npx playwright test --project=full --project=mobile
 
       - name: LocalStack logs
         if: failure()
