@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { log } from "@/lib/logger";
 import { deleteMedia } from "@/lib/media";
 import { prisma } from "@/lib/prisma";
-import { safeDelete, verifyStoredImage } from "@/lib/media-verify";
+import { safeDelete, verifyAndNormalize } from "@/lib/media-verify";
 import { markUploadKept, mediaConfigured, presignUpload, publicUrl } from "@/lib/s3";
 import { allowedMime, isListingUploadKind, objectKey, parseObjectKey, UPLOAD_RULES } from "@/lib/upload-policy";
 
@@ -79,7 +79,7 @@ export async function finalizeUpload(input: { propertyId: string; key: string; a
   }
   if (await prisma.propertyImage.count({ where: { url } })) return { ok: true }; // already finalized
 
-  const verified = await verifyStoredImage(key, info.kind, info.type);
+  const verified = await verifyAndNormalize(key, info.kind, info.type);
   if (!verified.ok) {
     if (verified.deleted) log.warn("media.rejected", { adminId: admin.id, propertyId, kind: info.kind, reason: verified.error });
     return { ok: false, error: verified.error };

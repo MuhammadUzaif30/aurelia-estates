@@ -4,6 +4,7 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  PutObjectCommand,
   S3Client,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
@@ -79,6 +80,24 @@ export async function objectSize(key: string): Promise<number | null> {
 export async function readObjectHead(key: string, bytes: number): Promise<Uint8Array> {
   const res = await s3.send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Range: `bytes=0-${bytes - 1}` }));
   return res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+}
+
+/** The whole object. */
+export async function readObject(key: string): Promise<Buffer> {
+  const res = await s3.send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+  return Buffer.from(res.Body ? await res.Body.transformToByteArray() : new Uint8Array());
+}
+
+/**
+ * Replaces an object with processed bytes. No tagging: the new object is not "pending",
+ * so it is kept. If this fails the original stays tagged and the lifecycle rule expires it.
+ * No Cache-Control either, like the browser upload: a long-cached copy fetched without
+ * CORS (an admin preview) would then be reused for the 360° viewer's CORS request and fail.
+ */
+export async function replaceObject(key: string, body: Buffer, contentType: string) {
+  await s3.send(
+    new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: body, ContentType: contentType }),
+  );
 }
 
 export async function deleteObjects(keys: string[]) {
