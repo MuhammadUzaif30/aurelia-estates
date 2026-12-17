@@ -225,3 +225,6 @@ jobs:
 
       - name: Database TLS is verified by both drivers (throwaway TLS PostgreSQL)
         run: scripts/db-tls-smoke.sh aurelia-tools:ci aurelia-app:ci
+
+      - name: Database users have only the rights they need (db-setup, throwaway PostgreSQL)
+        run: scripts/db-setup-smoke.sh aurelia-tools:ci aurelia-app:ci
