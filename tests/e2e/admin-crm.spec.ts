@@ -69,3 +69,51 @@ test("an enquiry is assigned and given a follow-up; repeats are linked, never me
     await db.query(`DELETE FROM "Enquiry" WHERE id = ANY($1)`, [[a, b, c]]);
   }
 });
+
+test("the dashboard lists due follow-ups and day-old new leads, and badges every recent enquiry", async ({ page }) => {
+  const tag = uid();
+  const [due, overdue, later, closed, stale] = ["d", "o", "l", "c", "s"].map((x) => `ce2edash${x}${tag}`.slice(0, 25));
+  const day = (offsetDays: number) => {
+    const d = new Date(Date.now() + offsetDays * 86_400_000);
+    const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(d);
+    return `${ymd}T09:00:00+05:00`;
+  };
+  const insert = (id: string, name: string, status: string, followUp: string | null, ageHours = 1) =>
+    db.query(
+      `INSERT INTO "Enquiry" (id, name, email, phone, message, status, "emailStatus", "followUpAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, '0300 1112223', 'Dashboard check', $4, 'SENT', $5, now() - make_interval(hours => $6), now())`,
+      [id, name, `${id}@example.com`, status, followUp, ageHours],
+    );
+  await insert(due, `Due Today ${tag}`, "CONTACTED", day(0));
+  await insert(overdue, `Overdue ${tag}`, "VIEWING_SCHEDULED", day(-3));
+  await insert(later, `Later ${tag}`, "CONTACTED", day(5));
+  await insert(closed, `Closed ${tag}`, "CLOSED_LOST", day(-1)); // closed: never due
+  await insert(stale, `Stale New ${tag}`, "NEW", null, 30);
+  try {
+    await signInAsAdmin(page);
+    await page.goto("/admin");
+    const followUps = page.getByRole("region", { name: /follow-ups? (is|are) due/ });
+    await expect(followUps).toContainText(`Due Today ${tag}`);
+    await expect(followUps).toContainText(`Overdue ${tag}`);
+    await expect(followUps).not.toContainText(`Later ${tag}`);
+    await expect(followUps).not.toContainText(`Closed ${tag}`);
+    await expect(followUps.getByRole("listitem").filter({ hasText: `Overdue ${tag}` })).toContainText("Overdue");
+    await expect(page.getByText(/new leads? (has|have) waited more than a day/)).toBeVisible();
+
+    // Every recent enquiry shows its status
+    const recent = page.getByRole("heading", { name: "Latest enquiries" }).locator("..").getByRole("listitem");
+    await expect(recent.filter({ hasText: `Closed ${tag}` })).toContainText("Closed lost");
+    await expect(recent.filter({ hasText: `Later ${tag}` })).toContainText("Contacted");
+
+    // A due item opens the enquiry, inside the due list
+    await followUps.getByRole("link", { name: `Overdue ${tag}` }).click();
+    await expect(page).toHaveURL(new RegExp(`follow=due&id=${overdue}`));
+    await expect(page.getByRole("article").getByRole("heading", { name: `Overdue ${tag}` })).toBeVisible();
+
+    await page.goto("/admin");
+    await page.getByRole("link", { name: "Drafts" }).click();
+    await expect(page).toHaveURL(/\/admin\/listings\?visibility=draft$/);
+  } finally {
+    await db.query(`DELETE FROM "Enquiry" WHERE id = ANY($1)`, [[due, overdue, later, closed, stale]]);
+  }
+});
