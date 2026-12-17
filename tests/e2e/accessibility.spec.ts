@@ -65,13 +65,25 @@ for (const theme of THEMES) {
 
     test("the main admin screens have no violations", A11Y, async ({ page }) => {
       // An enquiry whose email failed, so the inbox shows its error badge whatever the
-      // environment (core CI has no email, so every enquiry there fails)
+      // environment (core CI has no email, so every enquiry there fails). Opened too, for the CRM panel
       const failed = `e2ea11y${uid()}`;
       await db.query(
         `INSERT INTO "Enquiry" (id, name, email, phone, message, "emailStatus", "emailError", "updatedAt")
          VALUES ($1, 'Accessibility Check', $2, '0300 1234567', 'Scan fixture', 'FAILED', 'Throttling', now())`,
         [failed, `${failed}@example.com`],
       );
+      try {
+        await signInAsAdmin(page);
+        for (const path of ["/admin", "/admin/enquiries", `/admin/enquiries?id=${failed}`, "/admin/agents", "/admin/settings"]) {
+          await page.goto(path);
+          await expectNoViolations(page, `${theme} ${path}`);
+        }
+      } finally {
+        await db.query(`DELETE FROM "Enquiry" WHERE id = $1`, [failed]);
+      }
+    });
+
+    test("the admin listing screens have no violations", A11Y, async ({ page }) => {
       // A draft copy: the publish checklist, map location picker and amenities, and its preview
       const draft = `ce2ea11y${uid()}`;
       await db.query(
@@ -81,15 +93,19 @@ for (const theme of THEMES) {
       );
       try {
         await signInAsAdmin(page);
-        const paths = ["/admin", "/admin/listings", `/admin/listings/${listingId}`, `/admin/listings/${draft}`, `/admin/listings/${draft}/preview`];
-        const more = ["/admin/listings?visibility=draft&type=HOUSE", "/admin/enquiries", `/admin/enquiries?id=${failed}`];
-        for (const path of [...paths, ...more, "/admin/agents", "/admin/settings"]) {
+        const paths = [
+          "/admin/listings",
+          "/admin/listings?visibility=draft&type=HOUSE",
+          `/admin/listings/${listingId}`,
+          `/admin/listings/${draft}`,
+          `/admin/listings/${draft}/preview`,
+        ];
+        for (const path of paths) {
           await page.goto(path);
           await expectNoViolations(page, `${theme} ${path}`);
         }
       } finally {
         await db.query(`DELETE FROM "Property" WHERE id = $1`, [draft]);
-        await db.query(`DELETE FROM "Enquiry" WHERE id = $1`, [failed]);
       }
     });
   });
