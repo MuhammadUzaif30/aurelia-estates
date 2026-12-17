@@ -134,7 +134,7 @@ jobs:
       # The addresses are sensitive variables with no default: CI takes them from the
       # deployed SES identities, masked (see the script)
       - name: SES addresses for the plan
-        if: matrix.stack == 'infra/envs/staging/persistent'
+        if: startsWith(matrix.stack, 'infra/envs/staging/')
         run: infra/scripts/ci-ses-vars.sh
 
       # The repository is public: the summary lists only resource addresses and actions,

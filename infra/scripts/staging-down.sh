@@ -3,13 +3,14 @@
 # time of this destroy: aurelia-staging-final-YYYYMMDD-hhmmss (UTC). Every destroy gets its
 # own name, so a repeated or retried destroy never collides with an earlier snapshot.
 #
-#   TF_VAR_allowed_ingress_cidr=… TF_VAR_image_tag=… infra/scripts/staging-down.sh
+#   TF_VAR_allowed_ingress_cidr=… TF_VAR_image_tag=… TF_VAR_ses_from=… \
+#     TF_VAR_enquiry_notify_email=… infra/scripts/staging-down.sh
 #
 # Two steps, each planned, shown and applied only after you type "yes":
 #   1. record the snapshot name on the database (state only: no change in AWS)
 #   2. destroy the stack
 # Uses your AWS session (aws login). Terraform needs every variable even to destroy, so set
-# the two TF_VARs as you did for the apply (any allowed address works here).
+# the TF_VARs as you did for the apply (any allowed address works here).
 set -euo pipefail
 
 STACK="$(cd "$(dirname "$0")/../envs/staging/ephemeral" && pwd)"
@@ -20,6 +21,8 @@ snapshot="aurelia-staging-final-$suffix"
 
 : "${TF_VAR_allowed_ingress_cidr:?set TF_VAR_allowed_ingress_cidr (see infra/README.md)}"
 : "${TF_VAR_image_tag:?set TF_VAR_image_tag (see infra/README.md)}"
+: "${TF_VAR_ses_from:?set TF_VAR_ses_from (see infra/README.md)}"
+: "${TF_VAR_enquiry_notify_email:?set TF_VAR_enquiry_notify_email (see infra/README.md)}"
 
 tf() { terraform -chdir="$STACK" "$@"; }
 confirm() {
