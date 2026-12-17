@@ -107,7 +107,8 @@ export async function saveListing(_prev: ListingFormState, formData: FormData): 
   log.info("listing.saved", { adminId: admin.id, propertyId: saved.id, intent, created: !existing });
   refreshPublic(existing?.slug, saved.slug);
 
-  if (!existing) redirect(`/admin/listings/${saved.id}?created=1`);
+  // Straight to the photos, the next step for a new draft
+  if (!existing) redirect(`/admin/listings/${saved.id}?created=1#photos`);
   return result;
 }
 

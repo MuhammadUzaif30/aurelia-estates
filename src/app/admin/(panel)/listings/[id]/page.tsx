@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge } from "@/components/admin/fields";
+import { BackLink } from "@/components/admin/back-link";
+import { Badge, NeedNote } from "@/components/admin/fields";
+import { FocusOnMount } from "@/components/admin/focus-on-mount";
 import { DeleteListingButton } from "@/components/admin/delete-listing-button";
-import { NeedNote } from "@/components/admin/fields";
 import { ListingForm, type ListingFormValues } from "@/components/admin/listing-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { PhotoManager } from "@/components/admin/photo-manager";
@@ -68,6 +69,7 @@ async function EditListingPageContent({ params, searchParams }: PageProps<"/admi
 
   return (
     <>
+      <BackLink href="/admin/listings">Listings</BackLink>
       <PageHeader
         title={p.title}
         intro={p.published ? undefined : "Draft: only visible in the admin."}
@@ -83,17 +85,19 @@ async function EditListingPageContent({ params, searchParams }: PageProps<"/admi
         }
       />
       <div className="max-w-3xl">
-        {sp.created && (
-          <p role="status" className="mb-6 border-l-2 border-brand bg-surface px-4 py-3 text-sm">
-            Draft created. Add photos, then publish when it&apos;s ready.
-          </p>
-        )}
         <ListingForm options={options} values={values} />
-        <section aria-labelledby="photos-heading" className="mt-14 border-t border-contrast/10 pt-6">
-          <h2 id="photos-heading" className="mb-5 font-display text-2xl">
+        <section id="photos" aria-labelledby="photos-heading" className="mt-14 scroll-mt-6 border-t border-contrast/10 pt-6">
+          <h2 id="photos-heading" tabIndex={-1} className="mb-5 font-display text-2xl outline-none">
             Photos
             <NeedNote need="publish" />
           </h2>
+          {sp.created && (
+            <p role="status" className="mb-5 border-l-2 border-brand bg-surface px-4 py-3 text-sm">
+              Draft created. Add photos, then publish when it&apos;s ready.
+            </p>
+          )}
+          {/* After the first save the next step is photos: land there */}
+          {sp.created && <FocusOnMount id="photos-heading" />}
           <PhotoManager propertyId={p.id} photos={p.images} />
         </section>
         <section aria-labelledby="tour-heading" className="mt-14 border-t border-contrast/10 pt-6">

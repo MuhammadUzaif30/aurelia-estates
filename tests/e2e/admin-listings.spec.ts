@@ -249,3 +249,58 @@ test("the form says what's required and what publishing needs, and rooms start b
   }
   for (const label of ["Bedrooms", "Bathrooms", "Parking spaces"]) await expect(page.getByLabel(label)).toHaveValue("");
 });
+
+test("after the first save the photos come next; unsaved edits ask before leaving", async ({ page }) => {
+  const title = `E2E Flow ${uid()}`;
+  await signInAsAdmin(page);
+  const { id } = await createDraft(page, title); // waits for ?created=1#photos
+  try {
+    await expect(page.locator("#photos-heading")).toBeFocused();
+    await expect(page.getByText("Draft created. Add photos")).toBeVisible();
+
+    // An edit, then a link away: asked, and staying keeps the edit
+    await page.getByLabel("Tagline").fill("Unsaved words");
+    let asked = "";
+    page.once("dialog", (d) => {
+      asked = d.message();
+      void d.dismiss();
+    });
+    await page.getByRole("link", { name: "Listings" }).first().click();
+    await expect.poll(() => asked).toContain("unsaved changes");
+    await expect(page).toHaveURL(new RegExp(`/admin/listings/${id}`));
+    await expect(page.getByLabel("Tagline")).toHaveValue("Unsaved words");
+
+    // Once saved, leaving doesn't ask
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    page.once("dialog", (d) => {
+      throw new Error(`unexpected dialog: ${d.message()}`);
+    });
+    await page.getByRole("link", { name: "Listings" }).first().click();
+    await expect(page).toHaveURL(/\/admin\/listings$/);
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});
+
+test("any photo can be made the cover in one step", async ({ page }) => {
+  await signInAsAdmin(page);
+  const { id } = await createDraft(page, `E2E Cover ${uid()}`);
+  try {
+    const { rows } = await db.query<{ url: string }>(`SELECT url FROM "PropertyImage" WHERE url LIKE 'https://images.unsplash.com/%' LIMIT 1`);
+    for (const [position, alt] of ["Front", "Garden", "Kitchen"].entries()) {
+      await db.query(`INSERT INTO "PropertyImage" (id, "propertyId", url, alt, width, height, position) VALUES ($1, $2, $3, $4, 1600, 1000, $5)`, [
+        `ce2e${uid()}`, id, rows[0].url, alt, position, // cuid-shaped: actions validate photo ids
+      ]);
+    }
+    await page.reload();
+    await expect(page.getByLabel("Add photos")).toBeEnabled(); // hydrated: the buttons respond
+    await expect(page.getByRole("button", { name: "Make photo 1 the cover" })).toHaveCount(0); // already the cover
+    await page.getByRole("button", { name: "Make photo 3 the cover" }).click();
+    await expect.poll(async () => (await db.query(`SELECT alt FROM "PropertyImage" WHERE "propertyId" = $1 ORDER BY position`, [id])).rows.map((r) => r.alt)).toEqual([
+      "Kitchen", "Front", "Garden",
+    ]);
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});

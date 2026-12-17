@@ -127,12 +127,29 @@ export function PhotoManager({ propertyId, photos }: { propertyId: string; photo
       {jobs.length > 0 && (
         <ul className="space-y-1.5 text-sm" aria-live="polite">
           {jobs.map((j, i) => (
-            <li key={i} className="flex items-center justify-between gap-4">
-              <span className="truncate">{j.name}</span>
-              {j.error ? (
-                <span className="text-destructive">{j.error}</span>
-              ) : (
-                <span className="text-subtle tabular-nums">{j.done ? "Done" : `${Math.round(j.progress * 100)}%`}</span>
+            <li key={i} className="space-y-1">
+              <div className="flex items-center justify-between gap-4">
+                <span className="truncate">{j.name}</span>
+                {j.error ? (
+                  <span className="text-destructive">{j.error}</span>
+                ) : (
+                  <span className="text-subtle tabular-nums">
+                    {/* After the transfer the server checks, resizes and stores the photo */}
+                    {j.done ? "Done" : j.progress >= 1 ? "Processing…" : `${Math.round(j.progress * 100)}%`}
+                  </span>
+                )}
+              </div>
+              {!j.error && !j.done && (
+                <div
+                  role="progressbar"
+                  aria-label={`Uploading ${j.name}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(j.progress * 100)}
+                  className="h-0.5 bg-contrast/10"
+                >
+                  <div className="h-full bg-brand transition-[width]" style={{ width: `${Math.round(j.progress * 100)}%` }} />
+                </div>
               )}
             </li>
           ))}
@@ -254,6 +271,11 @@ function SortablePhoto({
           >
             <ArrowDown className="size-4" />
           </button>
+          {index > 0 && (
+            <button type="button" onClick={() => onMove(0)} aria-label={`Make photo ${n} the cover`} className="px-1.5 py-1 text-xs hover:text-contrast">
+              Make cover
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}

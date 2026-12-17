@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { saveListing, type ListingFormState } from "@/app/admin/actions/listings";
 import { controlProps, Field, Fieldset, primaryButton, secondaryButton } from "@/components/admin/fields";
+import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
 import { PROPERTY_TYPES, slugify, STATUS_LABEL, STATUSES_FOR, typeFields, type ListingField } from "@/lib/listing-schema";
 
@@ -61,6 +62,14 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
   const [slug, setSlug] = useState(v.slug);
   const [slugTouched, setSlugTouched] = useState(Boolean(v.slug));
 
+  // Unsaved edits: the save result current at the last edit. A later result that saved
+  // makes the form clean; a refused save (validation, or a live listing missing details)
+  // keeps the edits unsaved.
+  const [editedAt, setEditedAt] = useState<ListingFormState | null>(null);
+  const saved = state.message !== undefined && !state.error && !state.fieldErrors;
+  const dirty = editedAt !== null && (editedAt === state || !saved);
+  useUnsavedGuard(dirty && !pending);
+
   const fe = state.fieldErrors ?? {};
   // Fields the type doesn't use stay mounted but hidden and disabled: not submitted, and
   // switching the type back restores what was typed
@@ -73,6 +82,8 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
     <form
       noValidate
       className="space-y-10"
+      onInput={() => setEditedAt(state)}
+      onChange={() => setEditedAt(state)}
       // Submitted via a transition rather than the action prop, so a failed save
       // doesn't reset the fields the admin just typed
       onSubmit={(e) => {
