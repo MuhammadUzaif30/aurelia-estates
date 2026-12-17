@@ -10,3 +10,23 @@ output "media_bucket_arn" {
 output "media_bucket_regional_domain_name" {
   value = module.media.bucket_regional_domain_name
 }
+
+output "app_secret_arn" {
+  value = module.secrets.app_secret_arn
+}
+
+output "db_secret_arns" {
+  value = module.secrets.db_secret_arns
+}
+
+output "db_usernames" {
+  value = module.secrets.db_usernames
+}
+
+output "admin_bootstrap_secret_arn" {
+  value = module.secrets.admin_bootstrap_secret_arn
+}
+
+output "admin_bootstrap_secret_name" {
+  value = module.secrets.admin_bootstrap_secret_name
+}
