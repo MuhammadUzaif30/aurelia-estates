@@ -6,6 +6,19 @@ export const PROPERTY_TYPES = ["HOUSE", "APARTMENT", "VILLA", "PENTHOUSE", "PLOT
 export const PURPOSES = ["SALE", "RENT"] as const;
 export const STATUSES = ["AVAILABLE", "UNDER_OFFER", "SOLD", "RENTED"] as const;
 
+/** A sale ends as Sold and a rental as Rented; the other final state doesn't apply. */
+export const STATUSES_FOR: Record<(typeof PURPOSES)[number], readonly (typeof STATUSES)[number][]> = {
+  SALE: ["AVAILABLE", "UNDER_OFFER", "SOLD"],
+  RENT: ["AVAILABLE", "UNDER_OFFER", "RENTED"],
+};
+
+export const STATUS_LABEL: Record<(typeof STATUSES)[number], string> = {
+  AVAILABLE: "Available",
+  UNDER_OFFER: "Under offer",
+  SOLD: "Sold",
+  RENTED: "Rented",
+};
+
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
 
 /** Which details a property type has. The admin form, the public specs, cards and filters all read this. */
@@ -129,6 +142,15 @@ export const listingSchema = z
       blankToUndefined,
       z.url({ protocol: /^https$/, error: "An https:// link" }).max(500).optional(),
     ),
+  })
+  .superRefine((v, ctx) => {
+    if (!STATUSES_FOR[v.purpose].includes(v.status)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["status"],
+        message: v.purpose === "RENT" ? "A rental can't be Sold; use Rented" : "A sale can't be Rented; use Sold",
+      });
+    }
   })
   .transform(({ pricePkr, kanal, marla, ...rest }) => {
     // Details the type doesn't have are cleared, so a plot never keeps stray bedrooms

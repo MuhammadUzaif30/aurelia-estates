@@ -188,3 +188,18 @@ describe("cards only show what the type has", () => {
     expect(toCardView(row({ type: "APARTMENT", landMarla: null, areaSqft: 0 })).area).toBe("");
   });
 });
+
+describe("status follows purpose", () => {
+  it.each([
+    ["SALE", "SOLD", true],
+    ["SALE", "UNDER_OFFER", true],
+    ["SALE", "RENTED", false],
+    ["RENT", "RENTED", true],
+    ["RENT", "AVAILABLE", true],
+    ["RENT", "SOLD", false],
+  ] as const)("%s + %s → %s", (purpose, status, ok) => {
+    const r = listingSchema.safeParse({ ...valid, purpose, status });
+    expect(r.success).toBe(ok);
+    if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ["status"], message: expect.stringMatching(purpose === "RENT" ? /Rented/ : /Sold/) });
+  });
+});
