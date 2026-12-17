@@ -1,23 +1,23 @@
-# The load balancer: public, but it accepts connections only from allowed_ingress_cidrs.
-# HTTP only for now; HTTPS (and the site's address) come with CloudFront in phase 8 PR 4.
+# The load balancer: internal, in the private subnets, reachable only by CloudFront through
+# a VPC origin (see modules/site-cdn). Visitors use HTTPS to CloudFront; the hop from
+# CloudFront to here stays on AWS's network, so it's plain HTTP. No public address at all.
 
 resource "aws_security_group" "alb" {
   name        = "${var.name}-alb"
-  description = "Load balancer: HTTP from the allowed addresses only"
+  description = "Load balancer: HTTP from CloudFront only"
   vpc_id      = var.vpc_id
   tags        = { Name = "${var.name}-alb" }
 }
 
+# AWS's advice for an IPv4 VPC origin: allow only CloudFront's origin-facing prefix list
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  #checkov:skip=CKV_AWS_260:Port 80 is open only to allowed_ingress_cidrs (no 0.0.0.0/0); HTTPS comes with CloudFront in PR 4
-  # Only the number of addresses is revealed here, never the addresses
-  count             = nonsensitive(length(var.allowed_ingress_cidrs))
+  #checkov:skip=CKV_AWS_260:The source is CloudFront's origin-facing prefix list, not 0.0.0.0/0
   security_group_id = aws_security_group.alb.id
-  cidr_ipv4         = var.allowed_ingress_cidrs[count.index]
+  prefix_list_id    = var.cloudfront_prefix_list_id
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
-  description       = "HTTP from an allowed address"
+  description       = "HTTP from CloudFront (VPC origin)"
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
@@ -32,12 +32,12 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
 resource "aws_lb" "this" {
   #checkov:skip=CKV_AWS_91:Access logs need their own bucket and policy; for an IP-restricted staging session the app's own request logs are enough (prod: on)
   #checkov:skip=CKV_AWS_150:Deletion protection off: the ephemeral stack is destroyed after each session
-  #checkov:skip=CKV2_AWS_20:HTTP only by decision for PR 3 (IP-restricted); HTTPS arrives with CloudFront in PR 4
-  #checkov:skip=CKV2_AWS_28:WAF is attached to CloudFront in PR 4; until then only allowed_ingress_cidrs can connect
+  #checkov:skip=CKV2_AWS_20:Internal, reached only by CloudFront's VPC origin over AWS's network; visitors get HTTPS at CloudFront
+  #checkov:skip=CKV2_AWS_28:The WAF is on the CloudFront distribution, the only way in
   name                       = var.name
   load_balancer_type         = "application"
-  internal                   = false
-  subnets                    = var.public_subnet_ids
+  internal                   = true
+  subnets                    = var.alb_subnet_ids
   security_groups            = [aws_security_group.alb.id]
   drop_invalid_header_fields = true
   idle_timeout               = 60
@@ -64,8 +64,8 @@ resource "aws_lb_target_group" "app" {
 }
 
 resource "aws_lb_listener" "http" {
-  #checkov:skip=CKV_AWS_2:HTTP only by decision for PR 3 (IP-restricted); HTTPS arrives with CloudFront in PR 4
-  #checkov:skip=CKV_AWS_103:No TLS on this listener yet (see CKV_AWS_2)
+  #checkov:skip=CKV_AWS_2:Internal listener for CloudFront's VPC origin only; visitors get HTTPS at CloudFront
+  #checkov:skip=CKV_AWS_103:No TLS on this internal hop (see CKV_AWS_2)
   load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
