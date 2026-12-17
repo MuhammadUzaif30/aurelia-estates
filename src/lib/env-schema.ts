@@ -74,6 +74,12 @@ export type Env = Omit<z.infer<typeof base>, "SESSION_SECRET" | "IP_HASH_SALT"> 
   STRICT_DELIVERY: boolean;
   /** The production image running locally against LocalStack (APP_ENV=local). */
   LOCAL_STACK: boolean;
+  /**
+   * Staging only: delivery problems that would stop production, reported instead (logged
+   * at startup). Staging runs on plain http and without an SES sender until HTTPS and
+   * email are set up; alerts then fail and the dashboard flags them.
+   */
+  DELIVERY_WARNINGS: string[];
 };
 
 const BUILD_PHASE = "phase-production-build";
@@ -111,20 +117,24 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
 
   // `next build` runs with NODE_ENV=production and placeholder values; the running server checks.
   const strict = prod && !localStack && source.NEXT_PHASE !== BUILD_PHASE;
+  const staging = e.APP_ENV === "staging";
+  // Production refuses to start on these; staging starts and reports them
+  const delivery: string[] = [];
   if (strict) {
     const site = new URL(e.SITE_URL);
     if (!source.SITE_URL || isPlaceholderHost(site.hostname)) {
       problems.push(`  SITE_URL: required in production, the public https origin (got ${source.SITE_URL ? site.origin : "nothing"})`);
     } else if (site.protocol !== "https:") {
-      problems.push("  SITE_URL: must be https in production");
+      delivery.push("  SITE_URL: must be https in production");
     }
     if (!source.SES_FROM || isPlaceholderEmail(e.SES_FROM)) {
-      problems.push("  SES_FROM: required in production, an address on the verified SES domain (placeholder domains can't send)");
+      delivery.push("  SES_FROM: required in production, an address on the verified SES domain (placeholder domains can't send)");
     }
     if (e.ENQUIRY_NOTIFY_EMAIL && isPlaceholderEmail(e.ENQUIRY_NOTIFY_EMAIL)) {
-      problems.push("  ENQUIRY_NOTIFY_EMAIL: a placeholder address can never receive enquiry alerts");
+      delivery.push("  ENQUIRY_NOTIFY_EMAIL: a placeholder address can never receive enquiry alerts");
     }
   }
+  if (!staging) problems.push(...delivery);
   if (problems.length) throw new Error(`Invalid environment:\n${problems.join("\n")}`);
 
   return {
@@ -133,5 +143,6 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     IP_HASH_SALT: e.IP_HASH_SALT || "local-dev-salt",
     STRICT_DELIVERY: strict,
     LOCAL_STACK: localStack,
+    DELIVERY_WARNINGS: staging ? delivery.map((d) => d.trim()) : [],
   };
 }

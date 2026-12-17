@@ -77,8 +77,10 @@ describe("production delivery checks", () => {
     expect(parseEnv({ ...PROD, ENQUIRY_NOTIFY_EMAIL: "team@aurelia-estates.pk" }).ENQUIRY_NOTIFY_EMAIL).toBe("team@aurelia-estates.pk");
   });
 
-  it("apply to staging as to production", () => {
-    expect(() => parseEnv({ ...PROD, APP_ENV: "staging", SES_FROM: "x@aurelia.local" })).toThrow(/SES_FROM/);
+  it("are reported, not fatal, on staging (it runs before HTTPS and email are set up)", () => {
+    const env = parseEnv({ ...PROD, APP_ENV: "staging", SES_FROM: "x@aurelia.local" });
+    expect(env.DELIVERY_WARNINGS).toEqual([expect.stringMatching(/^SES_FROM:/)]);
+    expect(env.STRICT_DELIVERY).toBe(true); // Settings still refuses placeholder addresses
   });
 
   it("are skipped for the local stack (APP_ENV=local with LocalStack)", () => {
@@ -132,11 +134,24 @@ describe("a staging task on AWS (DB_* settings, APP_ENV=staging)", () => {
     TRUST_PROXY_HOPS: "1",
   };
 
-  it("refuses to start without a real site address and sender", () => {
-    expect(() => parseEnv(task)).toThrow(/SITE_URL[\s\S]*SES_FROM/);
-    expect(() => parseEnv({ ...task, SITE_URL: "https://d111111abcdef8.cloudfront.net", SES_FROM: "Aurelia <no-reply@aurelia.local>" })).toThrow(
-      /SES_FROM/,
-    );
+  // Phase 8c runs staging on the load balancer's plain-http address with no SES sender
+  // until HTTPS and email arrive (8d). Staging starts and reports; production refuses.
+  const alb = "http://aurelia-staging-123456789.ap-southeast-2.elb.amazonaws.com";
+
+  it("staging starts on http without a sender, and reports both", () => {
+    const env = parseEnv({ ...task, SITE_URL: alb });
+    expect(env.STRICT_DELIVERY).toBe(true);
+    expect(env.DELIVERY_WARNINGS).toEqual([expect.stringMatching(/^SITE_URL: must be https/), expect.stringMatching(/^SES_FROM:/)]);
+  });
+
+  it("production refuses the same settings", () => {
+    expect(() => parseEnv({ ...task, APP_ENV: "production", SITE_URL: alb })).toThrow(/SITE_URL: must be https[\s\S]*SES_FROM/);
+    expect(() => parseEnv({ ...task, APP_ENV: undefined, SITE_URL: alb })).toThrow(/SES_FROM/);
+  });
+
+  it("staging still needs a real site address", () => {
+    expect(() => parseEnv(task)).toThrow(/SITE_URL: required/);
+    expect(() => parseEnv({ ...task, SITE_URL: "http://localhost:3000" })).toThrow(/SITE_URL: required/);
   });
 
   it("starts with the CloudFront URL and a verified sender, strictly checked", () => {
@@ -146,7 +161,7 @@ describe("a staging task on AWS (DB_* settings, APP_ENV=staging)", () => {
       SES_FROM: "Aurelia Estates <owner@gmail.com>",
       ENQUIRY_NOTIFY_EMAIL: "owner@gmail.com",
     });
-    expect(env).toMatchObject({ STRICT_DELIVERY: true, LOCAL_STACK: false, AWS_REGION: "ap-southeast-2" });
+    expect(env).toMatchObject({ STRICT_DELIVERY: true, LOCAL_STACK: false, AWS_REGION: "ap-southeast-2", DELIVERY_WARNINGS: [] });
     expect(new URL(env.DATABASE_URL).searchParams.get("sslmode")).toBe("verify-full");
   });
 
