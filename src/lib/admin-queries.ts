@@ -95,6 +95,14 @@ export async function getListingForEdit(id: string) {
   });
 }
 
+/** A listing as the public page shows it, drafts included: for the admin preview only. */
+export async function getListingPreview(id: string) {
+  return prisma.property.findUnique({
+    where: { id },
+    include: { images: { orderBy: { position: "asc" } }, agent: true },
+  });
+}
+
 export async function getListingFormOptions() {
   const [agents, areas] = await Promise.all([
     prisma.agent.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true } }),
