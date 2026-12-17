@@ -206,20 +206,16 @@ data "aws_iam_policy_document" "trust_apply" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
-    # Never a pull request: only main and the protected deployment environments
+    # Never a pull request or a deployment environment: images are only pushed from main
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "${local.repo_subject}:ref:refs/heads/main",
-        "${local.repo_subject}:environment:staging",
-        "${local.repo_subject}:environment:prod",
-      ]
+      values   = ["${local.repo_subject}:ref:refs/heads/main"]
     }
   }
 }
 
-# ── State access shared by both roles ─────────────────────────────────────────────────
+# ── State access for the plan role ────────────────────────────────────────────────────
 data "aws_iam_policy_document" "state_read_lock" {
   statement {
     sid       = "ListState"
@@ -244,15 +240,6 @@ data "aws_iam_policy_document" "state_read_lock" {
   }
 }
 
-data "aws_iam_policy_document" "state_write" {
-  source_policy_documents = [data.aws_iam_policy_document.state_read_lock.json]
-  statement {
-    sid       = "WriteState"
-    actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.state.arn}/*"]
-  }
-}
-
 # ── Roles ─────────────────────────────────────────────────────────────────────────────
 resource "aws_iam_role" "plan" {
   name                 = "aurelia-gha-plan"
@@ -273,17 +260,12 @@ resource "aws_iam_role_policy" "plan_state" {
   policy = data.aws_iam_policy_document.state_read_lock.json
 }
 
+# Pushes images (ecr_push.tf) and nothing else; aurelia-gha-staging applies the ephemeral
+# stack. The name is from when this role was meant to run Terraform: renaming would replace it.
 resource "aws_iam_role" "apply" {
   name                 = "aurelia-gha-apply"
-  description          = "GitHub Actions: terraform apply from main and protected environments"
+  description          = "GitHub Actions: pushes images to ECR from main, nothing else"
   assume_role_policy   = data.aws_iam_policy_document.trust_apply.json
   permissions_boundary = aws_iam_policy.boundary.arn
   max_session_duration = 3600
-}
-
-# Phase 7: state only. Phase 8 adds a policy per module, always inside the boundary.
-resource "aws_iam_role_policy" "apply_state" {
-  name   = "terraform-state-read-write"
-  role   = aws_iam_role.apply.id
-  policy = data.aws_iam_policy_document.state_write.json
 }
