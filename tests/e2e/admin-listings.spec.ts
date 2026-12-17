@@ -292,8 +292,8 @@ test("any photo can be made the cover in one step", async ({ page }) => {
     }
     await page.reload();
     await expect(page.getByLabel("Add photos")).toBeEnabled(); // hydrated: the buttons respond
-    await expect(page.getByRole("button", { name: "Make photo 1 the cover" })).toHaveCount(0); // already the cover
-    await page.getByRole("button", { name: "Make photo 3 the cover" }).click();
+    await expect(page.getByRole("button", { name: "Make cover: photo 1" })).toHaveCount(0); // already the cover
+    await page.getByRole("button", { name: "Make cover: photo 3" }).click();
     await expect.poll(async () => (await db.query(`SELECT alt FROM "PropertyImage" WHERE "propertyId" = $1 ORDER BY position`, [id])).rows.map((r) => r.alt)).toEqual([
       "Kitchen", "Front", "Garden",
     ]);

@@ -272,7 +272,7 @@ function SortablePhoto({
             <ArrowDown className="size-4" />
           </button>
           {index > 0 && (
-            <button type="button" onClick={() => onMove(0)} aria-label={`Make photo ${n} the cover`} className="px-1.5 py-1 text-xs hover:text-contrast">
+            <button type="button" onClick={() => onMove(0)} aria-label={`Make cover: photo ${n}`} className="px-1.5 py-1 text-xs hover:text-contrast">
               Make cover
             </button>
           )}
