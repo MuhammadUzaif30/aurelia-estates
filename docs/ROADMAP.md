@@ -370,6 +370,15 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
         - **One-off tasks** from the `tools` image: `prisma migrate deploy` before each deploy, and `tsx scripts/admin-bootstrap.ts` once (credentials from Secrets Manager, never `db:seed`). A daily EventBridge-scheduled `media:reconcile --apply`.
         - **ALB:** accepts traffic only from CloudFront (the AWS-managed origin-facing prefix list, plus a secret header checked by a listener rule). `/api/health/db` gets a fixed 404 at the listener.
         - **Health checks:** the target group checks `/api/health`.
+        - **Built (phase 8 PR 3, in three PRs),** with these changes from the plan above:
+            - Database credentials come as `DB_*` settings, and TLS is verified for both drivers against the RDS CA bundle built into the images.
+            - The app and the migrator have their own database users, created by a `db-setup` task; the RDS master is used only there.
+            - The secrets live in the persistent stack, generated write-only.
+            - The load balancer is HTTP-only and open to one address (`TF_VAR_allowed_ingress_cidr`) until CloudFront and HTTPS arrive in 8d.
+            - Each task family has its own execution role, readable only for its own secrets.
+            - Fargate's writable paths are image `VOLUME`s, so they start owned by uid 1000.
+            - `ses:SendEmail` and the scheduled `media:reconcile` wait for 8d.
+            - Destroys go through `infra/scripts/staging-down.sh`, which names each final snapshot by the time of that destroy.
     - **8d: CloudFront and WAF (`us-east-1`)**
         - **Site distribution:** origin is the ALB. `/_next/static/*` is cached for a year; everything else is uncached, so pages stay dynamic.
         - **Separate media distribution:** origin is the media bucket through Origin Access Control. `S3_PUBLIC_URL` is its `*.cloudfront.net` URL, which already matches `images.remotePatterns` and the runtime CSP. It has to be separate because media keys like `agents/…` would clash with site routes on one distribution.

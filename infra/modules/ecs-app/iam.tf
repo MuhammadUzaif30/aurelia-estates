@@ -1,0 +1,97 @@
+# One execution role per task family. ECS uses it to pull the image, write the logs and
+# fetch the task's secrets, and each role can read only the secrets its own task gets:
+# the RDS master password, for example, only ever reaches db-setup.
+
+data "aws_iam_policy_document" "ecs_tasks_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:*"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_iam_role" "execution" {
+  for_each             = local.families
+  name                 = "${var.name}-${each.key}-exec"
+  description          = "ECS execution role for ${each.key}: its image, its logs, its secrets"
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+data "aws_iam_policy_document" "execution" {
+  for_each = local.families
+
+  statement {
+    sid       = "EcrLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"] # this action has no resource-level permissions
+  }
+
+  statement {
+    sid       = "PullItsImage"
+    actions   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
+    resources = [var.ecr_repository_arns[each.value.image]]
+  }
+
+  statement {
+    sid       = "WriteItsLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.this.arn}:log-stream:${each.key}/*"]
+  }
+
+  statement {
+    sid       = "ReadItsSecrets"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = distinct([for s in values(each.value.secrets) : s.arn])
+  }
+}
+
+resource "aws_iam_role_policy" "execution" {
+  for_each = local.families
+  name     = "image-logs-secrets"
+  role     = aws_iam_role.execution[each.key].id
+  policy   = data.aws_iam_policy_document.execution[each.key].json
+}
+
+# ── The app's own permissions (task role): media uploads and their checks ──────────────
+resource "aws_iam_role" "app_task" {
+  name                 = "${var.name}-app-task"
+  description          = "The app's AWS permissions: objects in the media bucket"
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+data "aws_iam_policy_document" "app_task" {
+  # Presigned uploads (tagged pending), the upload check (HeadObject, a ranged GetObject),
+  # clearing the pending tag, and deleting a listing's photos. No listing, no bucket rights.
+  statement {
+    sid = "MediaObjects"
+    actions = [
+      "s3:PutObject", "s3:PutObjectTagging", "s3:GetObject",
+      "s3:DeleteObject", "s3:DeleteObjectTagging",
+    ]
+    resources = ["${var.media_bucket.arn}/*"]
+  }
+  # Email (SES) is added with the site's domain in phase 8 PR 4; until then sending fails
+  # and the enquiry records the failure, as designed.
+}
+
+resource "aws_iam_role_policy" "app_task" {
+  name   = "media-objects"
+  role   = aws_iam_role.app_task.id
+  policy = data.aws_iam_policy_document.app_task.json
+}

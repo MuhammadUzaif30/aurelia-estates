@@ -30,3 +30,24 @@ output "db_master_user_secret_arn" {
 output "db_security_group_id" {
   value = module.postgres.security_group_id
 }
+
+output "site_url" {
+  description = "The staging site: HTTP, reachable only from allowed_ingress_cidr."
+  value       = module.app.site_url
+}
+
+output "cluster_name" {
+  value = module.app.cluster_name
+}
+
+output "task_families" {
+  value = module.app.task_families
+}
+
+output "log_group_name" {
+  value = module.app.log_group_name
+}
+
+output "tools_security_group_id" {
+  value = module.app.tools_security_group_id
+}

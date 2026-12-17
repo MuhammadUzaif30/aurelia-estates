@@ -31,6 +31,14 @@ COPY package.json package-lock.json prisma.config.ts ./
 COPY src/lib/database-url.ts ./src/lib/
 COPY prisma ./prisma
 COPY scripts/copy-maplibre-worker.mjs ./scripts/
+# Prisma picks the schema engine to download from the libssl it finds. The base image has
+# none, so without this it fetches the OpenSSL 1.1 build while the tools image (which has
+# libssl 3) looks for the 3.0 one, and Prisma would download that at runtime: impossible
+# with a read-only root, and not wanted anyway. Build-time only; not in any final image.
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/*
 # postinstall: prisma generate (→ src/generated/prisma) and the MapLibre worker (→ public/vendor)
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
@@ -82,6 +90,9 @@ COPY --chown=node:node prisma ./prisma
 COPY --chown=node:node scripts ./scripts
 COPY --chown=node:node src ./src
 COPY --from=deps --chown=node:node /app/src/generated ./src/generated
+# On ECS the tasks run with a read-only root; tsx and Prisma write only to /tmp (a task
+# volume on Fargate; see the runner stage)
+VOLUME ["/tmp"]
 # The image's "node" user, numeric so runAsNonRoot-style checks can verify it
 USER 1000:1000
 CMD ["prisma", "migrate", "deploy"]
@@ -113,6 +124,11 @@ COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 # Writable at runtime (image optimizer and ISR cache); mount tmpfs here with a read-only root
 RUN mkdir -p .next/cache .next/server/route-cache && chown -R node:node .next/cache .next/server/route-cache
+# Declared as volumes for ECS Fargate, which has no tmpfs: it mounts an empty task volume on
+# each path and, because of VOLUME, first copies in the image's folder with its owner, so
+# uid 1000 can write there. Without VOLUME, Fargate's volumes would be root-owned (0755).
+# Locally, docker-compose and the smoke test still mount tmpfs over these paths.
+VOLUME ["/app/.next/cache", "/app/.next/server/route-cache", "/tmp"]
 # The image's "node" user, numeric so runAsNonRoot-style checks can verify it
 USER 1000:1000
 EXPOSE 3000
