@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition, type ReactNode } from "react";
 import { LayoutGrid, Map as MapIcon, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { parseFilters } from "@/lib/filters";
+import { effectiveSort, parseFilters, priceSteps, sizeSorts } from "@/lib/filters";
 import { typeFields } from "@/lib/listing-schema";
 
 const TYPES = [
@@ -16,17 +16,6 @@ const TYPES = [
   ["COMMERCIAL", "Commercial"],
 ] as const;
 
-// Price steps in whole PKR (rentals sit at the low end, sales above)
-const PRICES = [
-  [100_000, "1 Lakh"],
-  [500_000, "5 Lakh"],
-  [10_000_000, "1 Crore"],
-  [50_000_000, "5 Crore"],
-  [100_000_000, "10 Crore"],
-  [250_000_000, "25 Crore"],
-  [500_000_000, "50 Crore"],
-  [1_000_000_000, "100 Crore"],
-] as const;
 
 function Select({
   label,
@@ -59,6 +48,12 @@ function Select({
   );
 }
 
+/** The steps, plus a value from the URL that isn't one of them, so the select still shows it. */
+function withCurrent(steps: readonly (readonly [number, string])[], current: number | undefined) {
+  if (!current || steps.some(([v]) => v === current)) return steps;
+  return [...steps, [current, `PKR ${current.toLocaleString("en-PK")}`] as const].sort((a, b) => a[0] - b[0]);
+}
+
 export function FilterBar({ areas }: { areas: string[] }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -75,6 +70,10 @@ export function FilterBar({ areas }: { areas: string[] }) {
     const qs = next.toString();
     startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   }
+
+  const sort = effectiveSort(f);
+  // Monthly rents and sale prices need different steps
+  const prices = priceSteps(f.purpose);
 
   const hasFilters = ["q", "purpose", "type", "area", "beds", "minPrice", "maxPrice"].some((k) => params.has(k));
 
@@ -157,7 +156,14 @@ export function FilterBar({ areas }: { areas: string[] }) {
           label="Type"
           value={f.type ?? ""}
           // A bedroom filter left over from a home type would silently hide every plot
-          onChange={(v) => set({ type: v, beds: v && !typeFields(v).bedrooms ? undefined : f.beds?.toString() })}
+          onChange={(v) =>
+            set({
+              type: v,
+              beds: v && !typeFields(v).bedrooms ? undefined : f.beds?.toString(),
+              // A size sort that doesn't fit the new type falls back to newest
+              sort: effectiveSort({ sort: f.sort, type: (v || undefined) as typeof f.type }) === "newest" ? undefined : f.sort,
+            })
+          }
         >
           <option value="">Any type</option>
           {TYPES.map(([v, l]) => (
@@ -186,7 +192,7 @@ export function FilterBar({ areas }: { areas: string[] }) {
         )}
         <Select label="Min price" value={f.minPrice?.toString() ?? ""} onChange={(v) => set({ minPrice: v })}>
           <option value="">No min</option>
-          {PRICES.map(([v, l]) => (
+          {withCurrent(prices, f.minPrice).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
@@ -194,17 +200,18 @@ export function FilterBar({ areas }: { areas: string[] }) {
         </Select>
         <Select label="Max price" value={f.maxPrice?.toString() ?? ""} onChange={(v) => set({ maxPrice: v })}>
           <option value="">No max</option>
-          {PRICES.map(([v, l]) => (
+          {withCurrent(prices, f.maxPrice).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
           ))}
         </Select>
-        <Select label="Sort" value={f.sort ?? ""} onChange={(v) => set({ sort: v })}>
+        <Select label="Sort" value={sort === "newest" ? "" : sort} onChange={(v) => set({ sort: v })}>
           <option value="">Newest</option>
           <option value="price-desc">Price: high to low</option>
           <option value="price-asc">Price: low to high</option>
-          <option value="size">Largest</option>
+          {sizeSorts(f.type).includes("plot") && <option value="plot">Largest plot</option>}
+          {sizeSorts(f.type).includes("covered") && <option value="covered">Largest covered area</option>}
         </Select>
       </div>
 
