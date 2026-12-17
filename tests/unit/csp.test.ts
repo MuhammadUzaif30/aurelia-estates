@@ -10,7 +10,7 @@ describe("buildCsp", () => {
       mediaUrl: "http://localhost.localstack.cloud:4566/aurelia-media",
       endpointUrl: "http://localhost.localstack.cloud:4566",
       bucket: "aurelia-media",
-      region: "me-central-1",
+      region: "ap-southeast-2",
     });
     expect(directive(csp, "img-src")).toContain("http://localhost.localstack.cloud:4566");
     // Same origin for media and uploads: listed once
@@ -20,9 +20,9 @@ describe("buildCsp", () => {
   });
 
   it("allows CloudFront media and the regional bucket for uploads on AWS", () => {
-    const csp = buildCsp({ dev: false, mediaUrl: "https://d111.cloudfront.net", bucket: "aurelia-media", region: "me-central-1" });
+    const csp = buildCsp({ dev: false, mediaUrl: "https://d111.cloudfront.net", bucket: "aurelia-media", region: "ap-southeast-2" });
     expect(directive(csp, "img-src")).toContain("https://d111.cloudfront.net");
-    expect(directive(csp, "connect-src")).toContain("https://aurelia-media.s3.me-central-1.amazonaws.com");
+    expect(directive(csp, "connect-src")).toContain("https://aurelia-media.s3.ap-southeast-2.amazonaws.com");
     expect(directive(csp, "script-src")).not.toContain("unsafe-eval");
     expect(directive(csp, "connect-src")).not.toContain("ws:");
   });

@@ -13,6 +13,7 @@ import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/c
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { findOrphans, keyFromUrl, MANAGED_PREFIXES, type StoredObject } from "../src/lib/media-orphans";
+import { DEFAULT_AWS_REGION } from "../src/lib/env-schema";
 
 const apply = process.argv.includes("--apply");
 const minAgeArg = process.argv.find((a) => a.startsWith("--min-age-hours="));
@@ -24,7 +25,7 @@ if (!publicBase) throw new Error("S3_PUBLIC_URL is not set");
 if (!Number.isFinite(minAgeHours) || minAgeHours < 0) throw new Error("--min-age-hours must be a number ≥ 0");
 
 const s3 = new S3Client({
-  region: process.env.AWS_REGION ?? "me-central-1",
+  region: process.env.AWS_REGION || DEFAULT_AWS_REGION,
   ...(process.env.AWS_ENDPOINT_URL ? { endpoint: process.env.AWS_ENDPOINT_URL, forcePathStyle: true } : {}),
 });
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });

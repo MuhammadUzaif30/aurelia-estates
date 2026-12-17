@@ -11,6 +11,12 @@ describe("parseEnv", () => {
     expect(env.AWS_ENDPOINT_URL).toBeUndefined();
   });
 
+  it("defaults AWS_REGION to ap-southeast-2 and rejects anything that isn't a region code", () => {
+    expect(parseEnv(DB).AWS_REGION).toBe("ap-southeast-2");
+    expect(parseEnv({ ...DB, AWS_REGION: " eu-west-1 " }).AWS_REGION).toBe("eu-west-1");
+    expect(() => parseEnv({ ...DB, AWS_REGION: "mumbai" })).toThrow(/AWS_REGION/);
+  });
+
   it("requires DATABASE_URL", () => {
     expect(() => parseEnv({ NODE_ENV: "development" })).toThrow(/DATABASE_URL/);
   });

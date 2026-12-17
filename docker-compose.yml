@@ -32,7 +32,7 @@ services:
       SERVICES: s3,ses,sesv2
       # Read from .env by compose; required by recent LocalStack images (free account token)
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
-      AWS_DEFAULT_REGION: ${AWS_REGION:-me-central-1}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-ap-southeast-2}
       S3_BUCKET: ${S3_BUCKET:-aurelia-media}
     ports:
       - "4566:4566"
@@ -83,7 +83,7 @@ services:
       TRUST_PROXY_HOPS: "0"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # LocalStack through its network alias (see the localstack service)
-      AWS_REGION: ${AWS_REGION:-me-central-1}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
       AWS_ENDPOINT_URL: http://localhost.localstack.cloud:4566
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test

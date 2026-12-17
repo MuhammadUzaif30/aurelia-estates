@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-16 (phase 6 done: 6a #12, 6b #17, wrap-up; phase 7 next)_
+_Last updated: 2026-12-17 (phase 6 done; phases 7 and 8 planned for ap-southeast-2)_
 
 ## Status at a glance
 
@@ -19,8 +19,8 @@ _Last updated: 2026-12-16 (phase 6 done: 6a #12, 6b #17, wrap-up; phase 7 next)_
 | — | Design pass (hero, night hero, themes, fonts, mobile, Islamabad content) | ✅ Done and merged (PRs #1–#4) |
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
 | 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
-| 7 | Terraform bootstrap | ⬜ To do |
-| 8 | Terraform modules (AWS infrastructure) | ⬜ To do |
+| 7 | Terraform bootstrap | 🟦 Planned (see "Next up"), region ap-southeast-2 |
+| 8 | Terraform modules (AWS infrastructure) | 🟦 Planned (see "Next up") |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
 | 10 | Stretch: EKS, Helm, ArgoCD, Prometheus/Grafana | ⬜ Optional |
 | 11 | README: architecture, costs, screenshots | ⬜ To do |
@@ -256,18 +256,112 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
   The slug-presence TTLs (60 s and 10 s) bound that cache's staleness either way.
 - **Only `/api/health` is public.** Block `/api/health/db` at the ALB listener rule or the WAF; it is for internal deploy gates and compose only.
 
+## Next up: phases 7 and 8 on AWS
+
+### Account and regions (checked 2026-12-17)
+- **Account:** Minimum Delightful Product (`525954222038`), a member of AWS Organization `o-cvqkyfbmxi`. Its service control policy `p-fai3d5au` denies S3, EC2/VPC, ECR, ECS, RDS, SES, SNS, Secrets Manager, CloudTrail and GuardDuty in `ap-south-1`, `us-east-1`, `us-west-2`, `eu-west-1` and `me-central-1`.
+- **`ap-southeast-2` (Sydney) allows all of them.** Confirmed with:
+    - a real `create-vpc --dry-run`;
+    - read-only calls to every service;
+    - the IAM simulator, including the organization's decision, for the create actions: S3 buckets and policies, ECR, ECS, RDS, SES, SNS, Secrets Manager, CloudTrail, GuardDuty, ALB and target groups, NAT and Elastic IPs, VPC endpoints, KMS, CloudWatch logs, alarms and dashboards, X-Ray, Application Auto Scaling, EventBridge, SSM, CodeDeploy and `iam:PassRole`.
+- **Everything regional lives in `ap-southeast-2`.** It's the app's default (`DEFAULT_AWS_REGION`); `me-central-1` isn't enabled for the account.
+- **Global pieces in `us-east-1`:** CloudFront, WAF for CloudFront, and ACM certificates for CloudFront, all allowed there. Budgets and Cost Explorer are global.
+- **Never edit SCPs from this repo.** If a later probe shows a deny, stop and report the policy.
+- **What's already in Sydney:** only the default VPC (`172.31.0.0/16`) and two EC2 instances (not this project's; Terraform never touches them).
+- **SES in Sydney is in the sandbox:** sending is enabled, at most 200 a day, and only to verified addresses.
+
+### Phase 7: Terraform bootstrap (`infra/bootstrap/`)
+The always-on, nearly free layer the rest builds on: state, keyless CI access, and cost alarms.
+- **Tooling:** Terraform `~> 1.17` (1.17.3 locally), AWS provider `~> 6.75` with a `us_east_1` alias. `default_tags`: `Project = aurelia`, `ManagedBy = terraform`, `Stack = bootstrap`. The lock file is committed.
+- **State bucket** `aurelia-tfstate-525954222038-ap-southeast-2`:
+    - versioning;
+    - SSE-KMS with a customer-managed key (rotation on, about $1 a month) and a bucket key, since state will hold database credentials;
+    - block public access, ownership enforced, and a bucket policy that denies non-TLS requests;
+    - noncurrent versions expire after 90 days;
+    - `prevent_destroy`.
+- **Locking:** S3-native (`use_lockfile = true`), so no DynamoDB table.
+- **Bootstrapping itself:** applied once with local state, then `terraform init -migrate-state` moves its state into the bucket (`bootstrap/terraform.tfstate`). Phase 8 uses `staging/persistent/…` and `staging/ephemeral/…` keys.
+- **GitHub OIDC:** the provider `token.actions.githubusercontent.com` (none exists yet). Two roles, each trusted only for `repo:MuhammadUzaif30/aurelia-estates:…` with audience `sts.amazonaws.com` and 1-hour sessions:
+    - `aurelia-gha-plan`, for pull requests: `ReadOnlyAccess`, plus reading state and writing the lock file. A plan can never write anything else.
+    - `aurelia-gha-apply`, only for `ref:refs/heads/main` and the GitHub environments `staging` / `prod`. In phase 7 it gets state access only; phase 8 adds permissions module by module.
+    - A permissions boundary on the apply role (and on every role it creates) caps what CI can ever grant.
+    - No long-lived access keys anywhere.
+- **Cost alarms:**
+    - **Budget `aurelia-monthly`:** $50 a month, with email alerts at $10, $25 and $50 actual and $50 forecast.
+    - **Cost anomaly detection:** a per-service monitor, with a daily email when the impact is over $5.
+    - The alert address comes from `TF_VAR_alert_email` and is never committed (public repo).
+    - The account's existing `My Monthly Cost Budget` ($20) is left alone.
+- **Outputs → GitHub repository variables:** `AWS_REGION=ap-southeast-2`, `AWS_PLAN_ROLE_ARN`, `AWS_APPLY_ROLE_ARN`, `TF_STATE_BUCKET`. None are secrets.
+- **CI (`.github/workflows/terraform.yml`):**
+    - **On PRs touching `infra/**`:** `fmt -check`, `validate`, tflint (v0.66.0, AWS ruleset) and checkov (3.4.15), all pinned. checkov findings fail the job; accepted skips are written inline with a reason.
+    - **Once the plan role exists:** a `plan` job posts the plan on the PR, and a manually triggered "whoami" job proves OIDC (`aws sts get-caller-identity` from CI).
+    - Bootstrap itself is applied by the owner, locally, since it creates the roles CI uses.
+- **Cost:** about $1–2 a month.
+- **Verification:**
+    - a re-plan shows no changes;
+    - versioning, KMS encryption and public-access blocks are on, and a non-TLS request is refused;
+    - a second concurrent plan waits on the lock;
+    - the whoami job assumes the plan role, and a PR cannot assume the apply role (AccessDenied expected);
+    - a test budget alert email arrives (threshold lowered briefly, then restored).
+
+### Phase 8: the application stack (`infra/modules/*`, `infra/envs/staging/`)
+Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/green).
+- **Persistent vs ephemeral.** To keep costs down, the environment is split into two state files:
+    - `persistent` (stays up, cents a month): ECR, media bucket, secrets, the SES identity and, if there's a domain, the Route 53 zone;
+    - `ephemeral` (created for work or demos, destroyed after): VPC, NAT, ALB, ECS, RDS, CloudFront, WAF and alarms.
+    
+    `infra-up` / `infra-down` (phase 9) apply or destroy only `ephemeral`.
+- **Delivery in five PRs,** each with a plan on the PR:
+    - **8a: network and persistent resources**
+        - **VPC** `10.20.0.0/16` over 2 AZs, with public subnets (ALB, NAT), private app subnets and private database subnets.
+        - **One NAT gateway** (cost over availability) and a free S3 gateway endpoint. No interface endpoints: each costs about $10 a month per AZ.
+        - **ECR:** `aurelia-app` and `aurelia-tools`, with immutable tags, scan on push, and a lifecycle that keeps the last 20 images.
+        - **Media bucket:** private, KMS-encrypted, CORS limited to the site origin for presigned POSTs. Objects tagged `upload=pending` expire after 1 day.
+    - **8b: RDS.** PostgreSQL 16 on `db.t4g.micro`, 20 GB gp3, KMS-encrypted, in private subnets only, reachable only from the app's security group.
+        - 7-day backups; Multi-AZ as a toggle (off in staging).
+        - A final snapshot on destroy, and `infra-up` can restore from the latest one.
+        - Deletion protection in prod.
+    - **8c: ECS Fargate and the ALB**
+        - **App service:** runs the `runner` image with 0.5 vCPU and 1 GB, a read-only root filesystem, and Fargate ephemeral volumes mounted at `.next/cache`, `.next/server/route-cache` and `/tmp` (Fargate has no tmpfs).
+        - **Secrets:** `SESSION_SECRET`, `IP_HASH_SALT` and `DATABASE_URL` come from Secrets Manager, generated by Terraform and kept in the encrypted state; rotation comes later. `TRUST_PROXY_HOPS=1`.
+        - **Task role:** least privilege, with only the media-bucket actions listed below and `ses:SendEmail`.
+        - **One-off tasks** from the `tools` image: `prisma migrate deploy` before each deploy, and `tsx scripts/admin-bootstrap.ts` once (credentials from Secrets Manager, never `db:seed`). A daily EventBridge-scheduled `media:reconcile --apply`.
+        - **ALB:** accepts traffic only from CloudFront (the AWS-managed origin-facing prefix list, plus a secret header checked by a listener rule). `/api/health/db` gets a fixed 404 at the listener.
+        - **Health checks:** the target group checks `/api/health`.
+    - **8d: CloudFront and WAF (`us-east-1`)**
+        - **Site distribution:** origin is the ALB. `/_next/static/*` is cached for a year; everything else is uncached, so pages stay dynamic.
+        - **Separate media distribution:** origin is the media bucket through Origin Access Control. `S3_PUBLIC_URL` is its `*.cloudfront.net` URL, which already matches `images.remotePatterns` and the runtime CSP. It has to be separate because media keys like `agents/…` would clash with site routes on one distribution.
+        - **WAF:** AWS managed rules (common, known bad inputs, IP reputation), a per-IP rate limit, a tighter limit on POSTs (sign-in, enquiries), and a block on `/api/health/db`.
+    - **8e: observability and the security baseline**
+        - **Logs:** JSON logs in CloudWatch, kept 14 days.
+        - **Dashboard:** requests, p95 latency, 5xx, CPU and memory, database connections.
+        - **Alarms:** ALB 5xx, unhealthy targets, latency, ECS CPU and memory, RDS CPU, storage and connections. They notify through SNS by email.
+        - **ALB access logs** go to S3.
+        - **Security baseline:** a CloudTrail trail and GuardDuty in Sydney.
+        - **Tracing:** X-Ray through an ADOT sidecar, once the app has OpenTelemetry instrumentation; that's a code change, tracked here.
+- **Media permissions for the task role** (all on the media bucket): `s3:PutObject` and `s3:PutObjectTagging` (needed to sign the POST policy), `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectTagging`, and `s3:ListBucket` for reconcile.
+- **Task count:** 1 in staging. 2 in prod for demos only, with a short `cacheLife`, so the tasks' separate in-memory caches converge within minutes (issue #9).
+- **Cost:** about $120–150 a month if left running 24/7 (rough Sydney prices; Infracost on each PR gives real numbers): NAT about $45 plus data, ALB about $20, Fargate (one task) about $20, RDS about $20, WAF about $10, plus small items. Run only for work and demos, with `infra-down` afterwards; the persistent layer stays at a few dollars.
+- **Verification:**
+    - staging loads over HTTPS through CloudFront and WAF;
+    - the ALB refuses direct requests;
+    - `/api/health/db` is blocked from the internet;
+    - uploads go through presigned POSTs and display through the media CDN;
+    - an enquiry email arrives;
+    - migrations run as a one-off task;
+    - alarms fire on a forced 5xx;
+    - destroy and re-create works, and a re-plan shows no drift.
+
+### Owner decisions (2026-12-17)
+1. **Alert email:** decided. It's kept out of the repo (public) and passed as `TF_VAR_alert_email` from a git-ignored `terraform.tfvars`.
+2. **Domain:** undecided. The plan assumes one (Route 53, ACM, SES domain identity), and the decision is due before phase 8's fourth PR (CloudFront and WAF). Without one, that PR uses the `*.cloudfront.net` URL, and SES stays in the sandbox.
+3. **App tasks:** 1 in staging. 2 in prod, only for demos, with a short `cacheLife` on public data. The shared-cache alternative (a `cacheHandlers` backend on ElastiCache) is documented in the README, not built.
+4. **CPU architecture:** x86/amd64 Fargate tasks; the existing single-arch image works as is.
+5. **The existing `My Monthly Cost Budget` ($20) stays.** Terraform doesn't manage it.
+6. **The two existing EC2 instances in Sydney are off limits.** No module may import, modify or destroy them, and the default VPC is left as is.
+
 ## Later phases
-- **7. Terraform bootstrap:** remote state bucket and lock, a GitHub OIDC deploy role, AWS Budgets alerts at $10, $25 and $50, and cost-anomaly detection.
-- **8. Terraform modules:** network → ECR → RDS → ECS Fargate + ALB → S3 + CloudFront + WAF → observability (CloudWatch, X-Ray).
-  - **Media bucket:** private, with block-public-access on, read only through CloudFront Origin Access Control. `S3_PUBLIC_URL` = the CloudFront URL. Public-read exists only in the LocalStack init script.
-  - **Lifecycle:** expire objects tagged `upload=pending` after 1 day (unfinished uploads; finalize removes the tag). Also run `media:reconcile --apply` as a daily scheduled ECS task for any other orphans.
-  - **CORS:** limited to the site origin, for presigned POSTs.
-  - **App role permissions:** `s3:PutObject` and `s3:PutObjectTagging` (needed to sign the POST policy), `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectTagging`, and `s3:ListBucket` for reconcile, all scoped to the media bucket.
-  - **SES:** verified domain with DKIM/SPF/DMARC, production access (out of the sandbox), `ses:SendEmail` for the app role.
-  - **First admin:** run the `tools` image as a one-off ECS task with the command `tsx scripts/admin-bootstrap.ts` (the image has no npm), with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from Secrets Manager, never `db:seed` (see README, "Admin access").
-  - **App config:** `TRUST_PROXY_HOPS=1` behind the ALB; `SESSION_SECRET` and `IP_HASH_SALT` come from Secrets Manager.
-  - **Health:** the ALB target group checks `/api/health`; block `/api/health/db` from the internet (listener rule or WAF).
-  - **Caching across tasks:** see "Carried into phase 8" under phase 6.
+- **8. Terraform modules:** planned in detail under "Next up: phases 7 and 8 on AWS" above.
 - **9. GitHub Actions:**
   - CI: lint, types, tests, checkov, tflint, Trivy;
   - deploy to staging;
