@@ -19,6 +19,11 @@ output "apply_role_arn" {
   value       = aws_iam_role.apply.arn
 }
 
+output "staging_role_arn" {
+  description = "AWS_STAGING_ROLE_ARN, set on the staging environment"
+  value       = aws_iam_role.staging.arn
+}
+
 output "region" {
   description = "AWS_REGION"
   value       = var.region

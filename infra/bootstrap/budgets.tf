@@ -1,4 +1,4 @@
-# Account-wide, so the alerts cover everything spending the account's credits. The
+# Account-wide, so the alerts cover everything the account uses, credits aside. The
 # account's existing "My Monthly Cost Budget" is left as it is.
 resource "aws_budgets_budget" "monthly" {
   name         = "aurelia-monthly"
@@ -6,6 +6,12 @@ resource "aws_budgets_budget" "monthly" {
   limit_amount = format("%.2f", var.monthly_budget_usd)
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
+
+  # Real usage. With credits counted, they cancel it out and no alert can ever fire.
+  cost_types {
+    include_credit = false
+    include_refund = false
+  }
 
   # $10, $25 and $50 of a $50 budget
   dynamic "notification" {
