@@ -123,8 +123,7 @@ export async function createDraft(page: Page, title: string) {
   await page.getByLabel("Covered area (sq ft)").fill("6500");
   await page.getByLabel("Street address").fill("House 1, Street 1");
   await page.getByLabel("Sector or society").fill("F-6");
-  await page.getByLabel("Latitude").fill("33.7290");
-  await page.getByLabel("Longitude").fill("73.0753");
+  await page.getByLabel("Map location").fill("33.7290, 73.0753");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/admin\/listings\/[a-z0-9]+\?created=1#photos$/);
   const id = page.url().match(/listings\/([a-z0-9]+)/)![1];

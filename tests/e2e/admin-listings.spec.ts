@@ -133,13 +133,11 @@ test("a live listing can't be saved without its price or map location; drafts ca
   try {
     // A draft still saves with the location cleared
     await page.goto(`/admin/listings/${id}`);
-    await page.getByLabel("Latitude").fill("");
-    await page.getByLabel("Longitude").fill("");
+    await page.getByLabel("Map location").fill("");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Changes saved.")).toBeVisible();
 
-    await page.getByLabel("Latitude").fill("33.7215");
-    await page.getByLabel("Longitude").fill("73.0433");
+    await page.getByLabel("Map location").fill("33.7215, 73.0433");
     await insertPhoto(id);
     await page.getByRole("button", { name: "Save and publish" }).click();
     await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
@@ -148,8 +146,7 @@ test("a live listing can't be saved without its price or map location; drafts ca
     // Live: clearing the price and the location is refused, and nothing is written
     await page.reload();
     await page.getByLabel(/^Price/).fill("");
-    await page.getByLabel("Latitude").fill("");
-    await page.getByLabel("Longitude").fill("");
+    await page.getByLabel("Map location").fill("");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(formAlert(page)).toContainText("This listing is live, so it still needs");
     await expect(formAlert(page)).toContainText("Set a price");
@@ -234,7 +231,7 @@ test("the status choices follow sale or rent", async ({ page }) => {
   const status = page.getByLabel("Status");
   await expect(status.locator("option")).toHaveText(["Available", "Under offer", "Sold"]);
   await status.selectOption("SOLD");
-  await page.getByLabel("For").selectOption("RENT");
+  await page.getByLabel("For", { exact: true }).selectOption("RENT");
   await expect(status.locator("option")).toHaveText(["Available", "Under offer", "Rented"]);
   await expect(status).toHaveValue("RENTED");
 });
@@ -341,6 +338,33 @@ test("the publish checklist updates as you type; no agent only warns; drafts can
     await expect(page.getByLabel("Agent")).toHaveValue("");
     await page.getByRole("button", { name: "Save and publish" }).click();
     await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});
+
+test("the map location takes a Google Maps link and keeps the last good position", async ({ page }) => {
+  await signInAsAdmin(page);
+  const { id } = await createDraft(page, `E2E Location ${uid()}`);
+  try {
+    await page.goto(`/admin/listings/${id}`);
+    const field = page.getByLabel("Map location");
+    await expect(field).toHaveValue("33.72900, 73.07530");
+    await expect(page.getByRole("region", { name: /Map preview/ })).toBeVisible();
+
+    await field.fill("https://www.google.com/maps/place/Faisal+Mosque/@33.7294,73.0360,17z/data=!4m6!3m5!8m2!3d33.729944!4d73.038688");
+    await expect(page.getByText("Pinned at 33.72994, 73.03869")).toBeVisible();
+
+    // Unreadable text explains itself and keeps the last good position
+    await field.fill("F-6 somewhere");
+    await expect(page.getByText(/Use two numbers/)).toBeVisible();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    const { rows } = await db.query(`SELECT latitude, longitude, city FROM "Property" WHERE id = $1`, [id]);
+    expect(rows[0]).toEqual({ latitude: 33.729944, longitude: 73.038688, city: "Islamabad" });
+
+    await expect(page.getByLabel("City Required").locator("option")).toHaveText(["Islamabad", "Rawalpindi"]);
   } finally {
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
