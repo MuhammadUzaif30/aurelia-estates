@@ -60,12 +60,16 @@ export function PropertyCard({
               <BedDouble className="size-3.5" /> {p.bedrooms}
             </span>
           )}
-          <span className="flex items-center gap-1.5">
-            <Bath className="size-3.5" /> {p.bathrooms}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Maximize className="size-3.5" /> {p.area}
-          </span>
+          {p.bathrooms > 0 && (
+            <span className="flex items-center gap-1.5">
+              <Bath className="size-3.5" /> {p.bathrooms}
+            </span>
+          )}
+          {p.area && (
+            <span className="flex items-center gap-1.5">
+              <Maximize className="size-3.5" /> {p.area}
+            </span>
+          )}
         </div>
       </div>
 

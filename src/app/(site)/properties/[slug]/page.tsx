@@ -16,6 +16,7 @@ import { VirtualTour } from "@/components/property/virtual-tour";
 import { Reveal, SplitReveal } from "@/components/motion/reveal";
 import { cn } from "@/lib/utils";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
+import { typeFields } from "@/lib/listing-schema";
 import { getPropertyAvailability, getPropertyBySlug, getSimilarProperties } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
 import { BUILD_PLACEHOLDER_SLUG } from "@/lib/build-placeholder";
@@ -61,19 +62,21 @@ function PropertyDetail({ p }: { p: NonNullable<Awaited<ReturnType<typeof getPro
   const slug = p.slug;
 
   const price = formatPrice(p.priceCents, p.currency, p.purpose);
+  // Only what this type of property has, and only what was stated (0 means not stated)
+  const tf = typeFields(p.type);
   const specs = [
-    p.bedrooms > 0 && { icon: BedDouble, label: "Bedrooms", value: p.bedrooms },
-    { icon: Bath, label: "Bathrooms", value: p.bathrooms },
-    p.landMarla && {
+    tf.bedrooms && p.bedrooms > 0 && { icon: BedDouble, label: "Bedrooms", value: p.bedrooms },
+    tf.bathrooms && p.bathrooms > 0 && { icon: Bath, label: p.type === "COMMERCIAL" ? "Washrooms" : "Bathrooms", value: p.bathrooms },
+    tf.land && p.landMarla && {
       icon: LandPlot,
       label: "Plot",
       value: formatLand(p.landMarla),
       // Marla count and sq ft equivalent, for buyers who think in either
       note: `${p.landMarla} Marla · ${formatLandSqft(p.landMarla)}`,
     },
-    { icon: Maximize, label: "Covered area", value: formatArea(p.areaSqft) },
-    p.parking > 0 && { icon: Car, label: "Parking", value: p.parking },
-    p.yearBuilt && { icon: CalendarDays, label: "Built", value: p.yearBuilt },
+    tf.coveredArea && p.areaSqft > 0 && { icon: Maximize, label: "Covered area", value: formatArea(p.areaSqft) },
+    tf.parking && p.parking > 0 && { icon: Car, label: "Parking", value: p.parking },
+    tf.yearBuilt && p.yearBuilt && { icon: CalendarDays, label: "Built", value: p.yearBuilt },
   ].filter(Boolean) as { icon: typeof Bath; label: string; value: string | number; note?: string }[];
 
   return (
@@ -129,18 +132,21 @@ function PropertyDetail({ p }: { p: NonNullable<Awaited<ReturnType<typeof getPro
           )}
 
           <section className="mt-16">
-            <p className="eyebrow">About this home</p>
+            <p className="eyebrow">{tf.bedrooms ? "About this home" : "About this property"}</p>
             <SplitReveal as="p" by="lines" className="mt-6 text-xl leading-relaxed text-contrast/90 md:text-2xl">
               {p.description}
             </SplitReveal>
           </section>
 
-          <section className="mt-16">
-            <p className="eyebrow">Floor plan</p>
-            <div className="mt-6 rounded-xl border border-border p-6 md:p-8">
-              <FloorPlan type={p.type} bedrooms={p.bedrooms} areaSqft={p.areaSqft} />
-            </div>
-          </section>
+          {/* Drawn from the room count and area, so only for types with rooms (never a plot) */}
+          {tf.floorPlan && p.areaSqft > 0 && (
+            <section className="mt-16">
+              <p className="eyebrow">Floor plan</p>
+              <div className="mt-6 rounded-xl border border-border p-6 md:p-8">
+                <FloorPlan type={p.type} bedrooms={p.bedrooms} areaSqft={p.areaSqft} />
+              </div>
+            </section>
+          )}
 
           {p.amenities.length > 0 && (
             <section className="mt-16">

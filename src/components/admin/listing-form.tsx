@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { saveListing, type ListingFormState } from "@/app/admin/actions/listings";
 import { controlProps, Field, Fieldset, primaryButton, secondaryButton } from "@/components/admin/fields";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
-import { LAND_TYPES, PROPERTY_TYPES, slugify, type ListingField } from "@/lib/listing-schema";
+import { PROPERTY_TYPES, slugify, typeFields, type ListingField } from "@/lib/listing-schema";
 
 export type ListingFormValues = Record<Exclude<ListingField, "featured">, string> & {
   id: string;
@@ -61,7 +61,10 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
   const [slugTouched, setSlugTouched] = useState(Boolean(v.slug));
 
   const fe = state.fieldErrors ?? {};
-  const hasLand = LAND_TYPES.has(type);
+  // Fields the type doesn't use stay mounted but hidden and disabled: not submitted, and
+  // switching the type back restores what was typed
+  const tf = typeFields(type);
+  const off = (shown: boolean) => (shown ? undefined : "hidden");
   const pricePreview = previewPrice(price, purpose);
   const totalMarla = (Number(land.kanal) || 0) * 20 + (Number(land.marla) || 0);
 
@@ -169,55 +172,56 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
             onChange={(e) => setPrice(e.target.value)}
           />
         </Field>
-        {hasLand && (
-          <>
-            <Field label="Plot size: kanal" name="kanal" error={fe.kanal}>
-              <input
-                {...controlProps("kanal", fe.kanal)}
-                defaultValue={v.kanal}
-                inputMode="numeric"
-                onChange={(e) => setLand((l) => ({ ...l, kanal: e.target.value }))}
-              />
-            </Field>
-            <Field
-              label="Plot size: marla"
-              name="marla"
-              error={fe.marla}
-              hint={totalMarla > 0 ? `${formatLand(totalMarla)} · ${formatLandSqft(totalMarla)}` : "20 marla = 1 kanal"}
-            >
-              <input
-                {...controlProps("marla", fe.marla)}
-                defaultValue={v.marla}
-                inputMode="numeric"
-                onChange={(e) => setLand((l) => ({ ...l, marla: e.target.value }))}
-              />
-            </Field>
-          </>
-        )}
+        <Field label="Plot size: kanal" name="kanal" error={fe.kanal} className={off(tf.land)}>
+          <input
+            {...controlProps("kanal", fe.kanal)}
+            defaultValue={v.kanal}
+            inputMode="numeric"
+            disabled={!tf.land}
+            onChange={(e) => setLand((l) => ({ ...l, kanal: e.target.value }))}
+          />
+        </Field>
+        <Field
+          label="Plot size: marla"
+          name="marla"
+          error={fe.marla}
+          hint={totalMarla > 0 ? `${formatLand(totalMarla)} · ${formatLandSqft(totalMarla)}` : "20 marla = 1 kanal"}
+          className={off(tf.land)}
+        >
+          <input
+            {...controlProps("marla", fe.marla)}
+            defaultValue={v.marla}
+            inputMode="numeric"
+            disabled={!tf.land}
+            onChange={(e) => setLand((l) => ({ ...l, marla: e.target.value }))}
+          />
+        </Field>
         <Field
           label="Covered area (sq ft)"
           name="areaSqft"
           error={fe.areaSqft}
-          hint={Number(area) > 0 ? formatArea(Number(area)) : type === "PLOT" ? "0 for an empty plot" : undefined}
+          hint={Number(area) > 0 ? formatArea(Number(area)) : undefined}
+          className={off(tf.coveredArea)}
         >
           <input
             {...controlProps("areaSqft", fe.areaSqft)}
             defaultValue={v.areaSqft}
             inputMode="numeric"
+            disabled={!tf.coveredArea}
             onChange={(e) => setArea(e.target.value)}
           />
         </Field>
-        <Field label="Year built" name="yearBuilt" error={fe.yearBuilt}>
-          <input {...controlProps("yearBuilt", fe.yearBuilt)} defaultValue={v.yearBuilt} inputMode="numeric" />
+        <Field label="Year built" name="yearBuilt" error={fe.yearBuilt} className={off(tf.yearBuilt)}>
+          <input {...controlProps("yearBuilt", fe.yearBuilt)} defaultValue={v.yearBuilt} inputMode="numeric" disabled={!tf.yearBuilt} />
         </Field>
-        <Field label="Bedrooms" name="bedrooms" error={fe.bedrooms}>
-          <input {...controlProps("bedrooms", fe.bedrooms)} defaultValue={v.bedrooms} inputMode="numeric" />
+        <Field label="Bedrooms" name="bedrooms" error={fe.bedrooms} className={off(tf.bedrooms)}>
+          <input {...controlProps("bedrooms", fe.bedrooms)} defaultValue={v.bedrooms} inputMode="numeric" disabled={!tf.bedrooms} />
         </Field>
-        <Field label="Bathrooms" name="bathrooms" error={fe.bathrooms}>
-          <input {...controlProps("bathrooms", fe.bathrooms)} defaultValue={v.bathrooms} inputMode="numeric" />
+        <Field label={type === "COMMERCIAL" ? "Washrooms" : "Bathrooms"} name="bathrooms" error={fe.bathrooms} className={off(tf.bathrooms)}>
+          <input {...controlProps("bathrooms", fe.bathrooms)} defaultValue={v.bathrooms} inputMode="numeric" disabled={!tf.bathrooms} />
         </Field>
-        <Field label="Parking spaces" name="parking" error={fe.parking}>
-          <input {...controlProps("parking", fe.parking)} defaultValue={v.parking} inputMode="numeric" />
+        <Field label="Parking spaces" name="parking" error={fe.parking} className={off(tf.parking)}>
+          <input {...controlProps("parking", fe.parking)} defaultValue={v.parking} inputMode="numeric" disabled={!tf.parking} />
         </Field>
         <Field label="Amenities" name="amenities" error={fe.amenities} hint="Separate with commas" className="sm:col-span-2">
           <input {...controlProps("amenities", fe.amenities)} defaultValue={v.amenities} />

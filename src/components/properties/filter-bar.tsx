@@ -5,6 +5,7 @@ import { useTransition, type ReactNode } from "react";
 import { LayoutGrid, Map as MapIcon, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { parseFilters } from "@/lib/filters";
+import { typeFields } from "@/lib/listing-schema";
 
 const TYPES = [
   ["HOUSE", "House"],
@@ -152,7 +153,12 @@ export function FilterBar({ areas }: { areas: string[] }) {
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-6">
-        <Select label="Type" value={f.type ?? ""} onChange={(v) => set({ type: v })}>
+        <Select
+          label="Type"
+          value={f.type ?? ""}
+          // A bedroom filter left over from a home type would silently hide every plot
+          onChange={(v) => set({ type: v, beds: v && !typeFields(v).bedrooms ? undefined : f.beds?.toString() })}
+        >
           <option value="">Any type</option>
           {TYPES.map(([v, l]) => (
             <option key={v} value={v}>
@@ -168,14 +174,16 @@ export function FilterBar({ areas }: { areas: string[] }) {
             </option>
           ))}
         </Select>
-        <Select label="Bedrooms" value={f.beds?.toString() ?? ""} onChange={(v) => set({ beds: v })}>
-          <option value="">Any</option>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <option key={n} value={n}>
-              {n}+
-            </option>
-          ))}
-        </Select>
+        {(!f.type || typeFields(f.type).bedrooms) && (
+          <Select label="Bedrooms" value={f.beds?.toString() ?? ""} onChange={(v) => set({ beds: v })}>
+            <option value="">Any</option>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}+
+              </option>
+            ))}
+          </Select>
+        )}
         <Select label="Min price" value={f.minPrice?.toString() ?? ""} onChange={(v) => set({ minPrice: v })}>
           <option value="">No min</option>
           {PRICES.map(([v, l]) => (
