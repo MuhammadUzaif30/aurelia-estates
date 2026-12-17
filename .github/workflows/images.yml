@@ -110,6 +110,9 @@ jobs:
           tags: ${{ steps.login.outputs.registry }}/aurelia-tools:${{ env.SHA }}
           cache-from: type=gha,scope=aurelia
 
+      # ECR registers the scan a few seconds after the push, so poll for it (about 2 minutes
+      # per image) instead of using the waiter, which gives up on "scan not found". Gate: fail
+      # on any CRITICAL or HIGH finding, or on a scan that doesn't complete.
       - name: Scan on push results and image sizes
         if: steps.changes.outputs.code == 'true'
         env:
@@ -119,6 +122,7 @@ jobs:
             imageScanFindings.findingSeverityCounts.HIGH || `0`,
             imageScanFindings.findingSeverityCounts.MEDIUM || `0`,
             imageScanFindings.findingSeverityCounts.LOW || `0`]
+          POLL_SECONDS: 120
         run: |
           {
             echo "### Images for \`${SHA:0:12}\`"
@@ -126,15 +130,37 @@ jobs:
             echo "| Repository | Compressed size | Scan | Critical | High | Medium | Low |"
             echo "| --- | --- | --- | --- | --- | --- | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
+          gate_failed=false
           for repo in aurelia-app aurelia-tools; do
-            aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageTag="$SHA"
+            deadline=$((SECONDS + POLL_SECONDS))
+            while :; do
+              if result=$(aws ecr describe-image-scan-findings --repository-name "$repo" \
+                  --image-id imageTag="$SHA" --query "$FINDINGS" --output text 2> scan-error.txt); then
+                read -r status crit high med low <<< "$result"
+                case "$status" in
+                  COMPLETE | ACTIVE) break ;;
+                  FAILED | UNSUPPORTED_IMAGE | FINDINGS_UNAVAILABLE | SCAN_ELIGIBILITY_EXPIRED)
+                    echo "::error::$repo:$SHA scan ended as $status"; gate_failed=true; break ;;
+                esac
+              elif ! grep -q ScanNotFoundException scan-error.txt; then
+                cat scan-error.txt; exit 1
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::No ECR scan result for $repo:$SHA after ${POLL_SECONDS}s (is scan on push enabled?)"
+                exit 1
+              fi
+              sleep 5
+            done
             size=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$SHA" \
               --query 'imageDetails[0].imageSizeInBytes' --output text)
-            read -r status crit high med low <<< "$(aws ecr describe-image-scan-findings \
-              --repository-name "$repo" --image-id imageTag="$SHA" \
-              --query "$FINDINGS" \
-              --output text)"
             mb=$(awk -v b="$size" 'BEGIN { printf "%.0f MB", b / 1048576 }')
             echo "$repo:$SHA  $mb  scan=$status  critical=$crit high=$high medium=$med low=$low"
             echo "| $repo | $mb | $status | $crit | $high | $med | $low |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$status" = COMPLETE ] || [ "$status" = ACTIVE ]; then
+              if [ "$crit" != 0 ] || [ "$high" != 0 ]; then
+                echo "::error::$repo:$SHA has $crit critical and $high high findings"
+                gate_failed=true
+              fi
+            fi
           done
+          if [ "$gate_failed" = true ]; then exit 1; fi
