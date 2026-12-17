@@ -37,8 +37,9 @@ variable "media_public_url" {
 }
 
 variable "email" {
-  description = "SSM SecureString parameter ARNs for SES_FROM and ENQUIRY_NOTIFY_EMAIL (the addresses never enter a task definition or a plan)."
+  description = "SSM SecureString parameter ARNs for SES_FROM and ENQUIRY_NOTIFY_EMAIL (the addresses never enter a task definition or a plan), and the bare sender address the app's role may send from (pass it sensitive)."
   type = object({
+    from_address         = string
     from_parameter_arn   = string
     notify_parameter_arn = string
   })

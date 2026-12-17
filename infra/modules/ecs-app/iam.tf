@@ -96,24 +96,31 @@ data "aws_iam_policy_document" "app_task" {
     ]
     resources = ["${var.media_bucket.arn}/*"]
   }
-
-  # Enquiry emails. Only this project's SES identities (tagged Project=aurelia by the
-  # persistent stack), without naming the address here. In the SES sandbox the recipient
-  # must be one of them too, which this also covers.
-  statement {
-    sid       = "SendEmail"
-    actions   = ["ses:SendEmail"]
-    resources = ["arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/*"]
-    condition {
-      test     = "StringEquals"
-      variable = "aws:ResourceTag/Project"
-      values   = ["aurelia"]
-    }
-  }
 }
 
 resource "aws_iam_role_policy" "app_task" {
-  name   = "media-and-email"
+  name   = "media"
   role   = aws_iam_role.app_task.id
   policy = data.aws_iam_policy_document.app_task.json
+}
+
+# Enquiry emails, only from the site's own sender address. SES ignores resource tags when
+# sending (ses:SendEmail has no aws:ResourceTag condition key), so a tag condition here
+# denies every send. The resource stays identity/* because in the SES sandbox the
+# recipient's identity is checked too. Written with jsonencode, not a policy document data
+# source: the data source's json output isn't marked sensitive, so a plan would print the
+# address.
+resource "aws_iam_role_policy" "app_email" {
+  name = "email"
+  role = aws_iam_role.app_task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "SendEmail"
+      Effect    = "Allow"
+      Action    = "ses:SendEmail"
+      Resource  = "arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/*"
+      Condition = { StringEquals = { "ses:FromAddress" = var.email.from_address } }
+    }]
+  })
 }

@@ -108,7 +108,7 @@ The ephemeral stack holds the network, the database, the app and the site's fron
 - **HTTPS at a `*.cloudfront.net` address**, with CloudFront's own certificate (`modules/site-cdn`). A custom domain is optional and off by default: set `site_domain` and `route53_zone_id`.
 - **One address only: yours.** The site's WAF runs AWS's managed rules, blocks `/api/health/db`, rate-limits each address (stricter for POSTs), then lets in only `TF_VAR_allowed_ingress_cidr`. Everyone else gets 403.
 - **The load balancer is internal**, in the private subnets. CloudFront reaches it through a VPC origin, and its security group accepts only CloudFront's origin-facing prefix list. It has no public address.
-- **Email:** the app gets `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM SecureString parameters, so the addresses never appear in a task definition or a plan. It may send only from this project's SES identities. In the SES sandbox, the visitor's auto-reply reaches only verified addresses; the app logs that and carries on.
+- **Email:** the app gets `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM SecureString parameters, so the addresses never appear in a task definition or a plan. Its role may send only from the `SES_FROM` address (`ses:FromAddress`; SES ignores resource tags when sending). In the SES sandbox, the visitor's auto-reply reaches only verified addresses; the app logs that and carries on.
 - **CloudFront takes time:** the VPC origin and the distribution add about 15 minutes to bringing the stack up, and about as much to taking it down.
 
 **Bring it up**
