@@ -82,7 +82,8 @@ for (const theme of THEMES) {
       try {
         await signInAsAdmin(page);
         const paths = ["/admin", "/admin/listings", `/admin/listings/${listingId}`, `/admin/listings/${draft}`, `/admin/listings/${draft}/preview`];
-        for (const path of [...paths, "/admin/enquiries", "/admin/agents", "/admin/settings"]) {
+        const more = ["/admin/listings?visibility=draft&type=HOUSE", "/admin/enquiries", `/admin/enquiries?id=${failed}`];
+        for (const path of [...paths, ...more, "/admin/agents", "/admin/settings"]) {
           await page.goto(path);
           await expectNoViolations(page, `${theme} ${path}`);
         }
