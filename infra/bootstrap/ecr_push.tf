@@ -1,6 +1,6 @@
 # The apply role may push images to the two project repositories, and nothing else in ECR:
 # no repository creation or deletion, no policy, lifecycle or scanning-configuration
-# changes, no image deletion. Tags are immutable, so a pushed tag can't be overwritten.
+# changes, no image deletion, no layer downloads. Tags are immutable, so a pushed tag can't be overwritten.
 locals {
   ecr_push_repositories = [
     for name in ["aurelia-app", "aurelia-tools"] :
@@ -17,9 +17,12 @@ data "aws_iam_policy_document" "ecr_push" {
     resources = ["*"]
   }
 
+  # BatchGetImage reads image manifests: BuildKit checks the manifest while pushing, and
+  # the push is refused without it. Layers (GetDownloadUrlForLayer) stay out of reach.
   statement {
     sid = "PushToProjectRepositories"
     actions = [
+      "ecr:BatchGetImage",
       "ecr:BatchCheckLayerAvailability",
       "ecr:InitiateLayerUpload",
       "ecr:UploadLayerPart",
@@ -30,7 +33,7 @@ data "aws_iam_policy_document" "ecr_push" {
   }
 
   # Read back what was pushed: skip a tag that already exists, wait for the scan on push
-  # and report its findings and the image size. No pull permissions: CI never needs them.
+  # and report its findings and the image size.
   statement {
     sid = "ReadPushedImagesAndScans"
     actions = [
