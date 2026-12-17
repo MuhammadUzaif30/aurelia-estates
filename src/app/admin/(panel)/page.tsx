@@ -6,7 +6,9 @@ import { PageHeader } from "@/components/admin/page-header";
 import { getDashboard } from "@/lib/admin-queries";
 import { isPlaceholderEmail } from "@/lib/deliverability";
 import { env } from "@/lib/env";
-import { formatDateTimeShort } from "@/lib/format";
+import { formatDate, formatDateTimeShort } from "@/lib/format";
+import { followUpState } from "@/lib/crm";
+import { ENQUIRY_STATUS_LABEL } from "@/lib/enquiry-schema";
 import { resolveNotifyAddress } from "@/lib/mail-templates";
 import { requireAdmin } from "@/lib/auth";
 import { Suspense } from "react";
@@ -28,14 +30,16 @@ export default function DashboardPage() {
 
 async function DashboardPageContent() {
   const admin = await requireAdmin();
-  const d = await getDashboard(new Date());
+  const now = new Date();
+  const d = await getDashboard(now);
   // Where enquiry alerts go right now, and whether anyone can receive them there
   const alertTo = resolveNotifyAddress(env.ENQUIRY_NOTIFY_EMAIL, d.siteEmail);
   const alertToProblem = !alertTo ? "missing" : isPlaceholderEmail(alertTo) ? "placeholder" : null;
 
+  const attention = d.followUpCount + d.staleNew + d.alertProblems + d.liveIncomplete.length > 0;
   const stats = [
-    { label: "Live listings", value: d.published, href: "/admin/listings" },
-    { label: "Drafts", value: d.drafts, href: "/admin/listings" },
+    { label: "Live listings", value: d.published, href: "/admin/listings?visibility=live" },
+    { label: "Drafts", value: d.drafts, href: "/admin/listings?visibility=draft" },
     { label: "New enquiries", value: d.newEnquiries, href: "/admin/enquiries?status=NEW" },
   ];
 
@@ -84,33 +88,85 @@ async function DashboardPageContent() {
         </p>
       )}
 
-      {d.alertProblems > 0 && (
-        <p role="status" className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-destructive bg-surface px-5 py-4">
-          <span className="font-medium">
-            {d.alertProblems === 1 ? "1 lead" : `${d.alertProblems} leads`} got no team alert email.
-          </span>
-          <Link href="/admin/enquiries?alert=problem" className="text-sm text-brand underline-offset-4 hover:underline">
-            Review {d.alertProblems === 1 ? "it" : "them"}
-          </Link>
-        </p>
-      )}
-
-      {d.liveIncomplete.length > 0 && (
-        <section aria-labelledby="live-incomplete-heading" className="mt-8 border-l-2 border-destructive bg-surface px-5 py-4">
-          <h2 id="live-incomplete-heading" className="font-medium">
-            {d.liveIncomplete.length === 1 ? "1 live listing is" : `${d.liveIncomplete.length} live listings are`} missing details
+      {attention ? (
+        <section aria-labelledby="attention-heading" className="mt-10">
+          <h2 id="attention-heading" className="font-display text-2xl">
+            Needs attention
           </h2>
-          <ul className="mt-2 space-y-1 text-sm">
-            {d.liveIncomplete.map((l) => (
-              <li key={l.id}>
-                <Link href={`/admin/listings/${l.id}`} className="underline-offset-4 hover:underline">
-                  {l.title}
+          <div className="mt-4 space-y-3">
+            {d.followUpCount > 0 && (
+              <section aria-labelledby="followups-heading" className="border-l-2 border-brand bg-surface px-5 py-4">
+                <h3 id="followups-heading" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="font-medium">
+                    {d.followUpCount === 1 ? "1 follow-up is" : `${d.followUpCount} follow-ups are`} due
+                  </span>
+                  <Link href="/admin/enquiries?follow=due" className="text-sm text-brand underline-offset-4 hover:underline">
+                    See all
+                  </Link>
+                </h3>
+                <ul className="mt-2 space-y-1 text-sm">
+                  {d.followUps.map((f) => {
+                    const state = followUpState(f.followUpAt, now);
+                    return (
+                      <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Link href={`/admin/enquiries?follow=due&id=${f.id}`} className="underline-offset-4 hover:underline">
+                          {f.name}
+                        </Link>
+                        <span className="text-subtle">
+                          {f.followUpAt && formatDate(f.followUpAt)}
+                          {f.assignedAgent ? ` · ${f.assignedAgent.name}` : " · nobody assigned"}
+                        </span>
+                        {state === "overdue" ? <Badge tone="alert">Overdue</Badge> : <Badge tone="brand">Today</Badge>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {d.staleNew > 0 && (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-brand bg-surface px-5 py-4">
+                <span className="font-medium">
+                  {d.staleNew === 1 ? "1 new lead has" : `${d.staleNew} new leads have`} waited more than a day
+                </span>
+                <Link href="/admin/enquiries?status=NEW" className="text-sm text-brand underline-offset-4 hover:underline">
+                  Open new leads
                 </Link>
-                <span className="text-subtle">: {l.problems.join(", ").toLowerCase()}</span>
-              </li>
-            ))}
-          </ul>
+              </p>
+            )}
+
+            {d.alertProblems > 0 && (
+              <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-destructive bg-surface px-5 py-4">
+                <span className="font-medium">
+                  {d.alertProblems === 1 ? "1 lead" : `${d.alertProblems} leads`} got no team alert email.
+                </span>
+                <Link href="/admin/enquiries?alert=problem" className="text-sm text-brand underline-offset-4 hover:underline">
+                  Review {d.alertProblems === 1 ? "it" : "them"}
+                </Link>
+              </p>
+            )}
+
+            {d.liveIncomplete.length > 0 && (
+              <section aria-labelledby="live-incomplete-heading" className="border-l-2 border-destructive bg-surface px-5 py-4">
+                <h3 id="live-incomplete-heading" className="font-medium">
+                  {d.liveIncomplete.length === 1 ? "1 live listing is" : `${d.liveIncomplete.length} live listings are`} missing details
+                </h3>
+                <ul className="mt-2 space-y-1 text-sm">
+                  {d.liveIncomplete.map((l) => (
+                    <li key={l.id}>
+                      <Link href={`/admin/listings/${l.id}`} className="underline-offset-4 hover:underline">
+                        {l.title}
+                      </Link>
+                      <span className="text-subtle">: {l.problems.join(", ").toLowerCase()}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
         </section>
+      ) : (
+        <p className="mt-10 text-subtle">Nothing needs attention: no follow-ups due, no unanswered leads, no alert or listing problems.</p>
       )}
 
       <section className="mt-12">
@@ -130,7 +186,7 @@ async function DashboardPageContent() {
                     <p className="truncate text-sm text-subtle">{e.property?.title ?? "General enquiry"}</p>
                   </div>
                   <div className="flex items-center gap-3">
-                    {e.status === "NEW" && <Badge tone="brand">New</Badge>}
+                    {e.status === "NEW" ? <Badge tone="brand">New</Badge> : <Badge tone="muted">{ENQUIRY_STATUS_LABEL[e.status]}</Badge>}
                     <time className="text-sm text-subtle" dateTime={e.createdAt.toISOString()}>
                       {formatDateTimeShort(e.createdAt)}
                     </time>
