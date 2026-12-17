@@ -4,12 +4,13 @@ For the Claude session working on phase 8 (AWS). Another session reworked the ad
 
 ## Where the code is
 
-- **Branch `phase-7/admin-review-integrated`.** It is today's `main` (up to #31, `3f06c24`) plus 30 admin-review commits and the docs. It's pushed only when the owner says so; check `git branch -r`.
+- **Branch `phase-7/admin-review-integrated`.** It is today's `main` (up to #31, `3f06c24`) plus 30 admin-review commits, a fix that lets staging start before HTTPS and email exist, and the docs. It's pushed only when the owner says so; check `git branch -r`.
 - **Merging:** through a PR, with **Rebase and merge** (the owner's choice: the 30 commits keep their dates).
 - **`phase-7/admin-review`** is the original backup. Don't use it.
-- **After the PR merges:**
-  - rebase your phase 8 branch onto `main`;
-  - write 8c's task definition against the merged code.
+- **Order with your PR #32:** a trial merge of this branch and #32 has no conflicts, so they can merge in either order.
+  - Add `APP_ENV = "staging"` to #32 now (section 1). Today's `main` ignores the setting, so it is safe before this branch merges, and needed after.
+  - Whichever PR merges second is rebased onto `main` first.
+  - Before the first staging session after this merges, rebuild the images from `main`.
 - **Two files were changed by both sessions:** `src/lib/env-schema.ts` and `docs/ROADMAP.md`. Both were merged keeping all of your changes: `DEFAULT_AWS_REGION`, the region check, `resolveDatabaseUrl` and the `DB_*` settings, and your phase 7/8 sections.
 - **Don't** rewrite, force-push or change the admin-review branches or admin code without asking the owner.
 
@@ -40,20 +41,25 @@ For the Claude session working on phase 8 (AWS). Another session reworked the ad
 
 ## What phase 8 must provide
 
-### 1. App settings in the 8c task definition (required, or the app won't start)
+### 1. App settings in the task definition (PR #32 needs one line)
 `src/instrumentation.ts` calls `parseEnv` in `src/lib/env-schema.ts` at startup and **exits** if the settings are wrong. On ECS the task would restart over and over and fail its health checks.
 
-| Setting | Staging value |
-|---|---|
-| `APP_ENV` | `staging`. Unset means production, with the same checks. **Never `local` on AWS**; it is refused without `AWS_ENDPOINT_URL`. |
-| `AWS_ENDPOINT_URL` | **Not set.** It's only for LocalStack. |
-| `SITE_URL` | The public **https** origin, for example `https://dxxxx.cloudfront.net` (no domain yet). Localhost, http and placeholder hosts are refused. |
-| `SES_FROM` | An address SES can send from. Without a domain that means a **verified email identity** (SES in Sydney is in the sandbox). Placeholder domains (`.example`, `.local`, `.test`, …) are refused. |
-| `ENQUIRY_NOTIFY_EMAIL` | Optional. If set, it must be a real, verified address; otherwise the Settings page's site email is used. In the sandbox it must be verified too. |
-| `SESSION_SECRET`, `IP_HASH_SALT`, `DB_*` | As you already planned (Secrets Manager); unchanged. |
-| `TRUST_PROXY_HOPS` | `1`, as planned. |
+**The one change #32 needs:** add `APP_ENV = "staging"` to the app's environment in `infra/modules/ecs-app/ecs.tf`. Without it the app counts as production: its `SITE_URL = "http://<alb>"` and the missing `SES_FROM` would stop it once this branch is merged.
 
-`tests/unit/env.test.ts`, under "a staging task on AWS", checks exactly this setup: DB_* settings with no DATABASE_URL, `APP_ENV=staging`, and the CloudFront URL.
+What each setting does on staging and production:
+
+| Setting | Staging (`APP_ENV=staging`) | Production (`APP_ENV=production` or unset) |
+|---|---|---|
+| `APP_ENV` | `staging`. **Never `local` on AWS**; it is refused without `AWS_ENDPOINT_URL`. | `production`, or unset (fails closed). |
+| `AWS_ENDPOINT_URL` | **Not set** (LocalStack only). | Not set. |
+| `SITE_URL` | Required, not localhost or a placeholder host. **http is allowed**; it logs a `startup.delivery_not_ready` warning. #32's `http://<alb dns>` is fine. | Must be the public **https** origin, or the app exits. |
+| `SES_FROM` | Optional for now. Missing or a placeholder logs a warning, and enquiry alerts fail; the inbox and dashboard flag them. | Required: a verified SES identity, or the app exits. |
+| `ENQUIRY_NOTIFY_EMAIL` | Optional. A placeholder logs a warning. | Optional. If set, it must be real, or the app exits. |
+| `SESSION_SECRET`, `IP_HASH_SALT`, `DB_*`, `TRUST_PROXY_HOPS=1` | As #32 already has them. | Same. |
+
+In 8d (CloudFront, HTTPS, the SES identity), set `SITE_URL` to the https URL and `SES_FROM` to the verified sender; the warnings then stop. Production must have both from the start.
+
+`tests/unit/env.test.ts`, under "a staging task on AWS", checks exactly these cases: DB_* settings with no DATABASE_URL, #32's http load-balancer address on staging, and the same values refused on production.
 
 ### 2. Media: CORS must allow `GET` for the 360° viewer (required for tours)
 The 360° viewer (`src/components/property/tour-scene.tsx`, three.js `useTexture`) loads the panorama from the media address as a cross-origin WebGL texture. It needs a CORS `GET`.
@@ -91,6 +97,6 @@ Both run through the planned one-off `prisma migrate deploy` task. Neither chang
 - **Admin login:** the local one is `admin@aurelia.local` / `change-me-locally` (local seed only). Staging uses your `admin-bootstrap` script, as planned.
 
 ## Please confirm back to the owner
-1. What 8c will set for `APP_ENV`, `SITE_URL`, `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL`.
+1. That #32 sets `APP_ENV = "staging"` for the app, and what 8d will set for `SITE_URL` and `SES_FROM`.
 2. Whether you'll change the media CORS rule and the media distribution as in section 2, and in which PR.
 3. Any conflict between this and your current phase 8 branch.
