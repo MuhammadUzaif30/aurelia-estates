@@ -1,0 +1,101 @@
+name: Staging up
+
+# Brings staging's ephemeral stack up from the newest database snapshot, or, if it's
+# already up, refreshes the allowed address. The plan check decides whether the apply may
+# run; see docs/RUNBOOK.md. The log is public: no addresses, no plan values.
+on:
+  workflow_dispatch:
+    inputs:
+      data:
+        description: Database to start from
+        type: choice
+        options: [latest, fresh]
+        default: latest
+      image_tag:
+        description: Commit whose images to run (empty for the newest)
+        required: false
+      allowed_ip:
+        description: Your IPv4 address, if it changed (empty for the stored one; masked)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  up:
+    name: Bring staging up
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: staging
+    concurrency:
+      group: staging
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+      actions: read # is the guard on?
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_PAGER: ""
+    steps:
+      # First, and from the event file: an expression would put the address in the log
+      # before it could be masked
+      - name: Allowed address (masked)
+        env:
+          STORED: ${{ secrets.STAGING_ALLOWED_CIDR }}
+        run: |
+          ip=$(jq -r '.inputs.allowed_ip // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
+          ip=${ip:-$STORED}
+          ip=${ip%/32}
+          if [ -n "$ip" ]; then echo "::add-mask::$ip"; echo "::add-mask::$ip/32"; fi
+          if ! [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+            echo "::error::Not an IPv4 address. Pass allowed_ip, or set the STAGING_ALLOWED_CIDR secret."
+            exit 1
+          fi
+          echo "TF_VAR_allowed_ingress_cidr=$ip/32" >> "$GITHUB_ENV"
+
+      # Never start something that nothing will stop
+      - name: The teardown guard is on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/staging-guard.yml" --jq .state)
+          if [ "$state" != active ]; then
+            echo "::error::The staging guard is $state. Turn it on first: gh workflow enable staging-guard.yml"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_STAGING_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-staging-up-${{ github.run_id }}
+          role-duration-seconds: 7200
+
+      - name: Email addresses (masked)
+        run: infra/scripts/ci-ses-vars.sh
+
+      - name: Plan, check, apply, test
+        env:
+          DATA: ${{ inputs.data }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          terraform -chdir=infra/envs/staging/ephemeral init -input=false -lockfile=readonly -no-color >/dev/null
+          infra/scripts/staging-up.sh
+
+      - name: If it failed
+        if: failure()
+        run: |
+          {
+            echo "### Staging didn't come up cleanly"
+            echo "It may be half up and costing money. Run **Staging down** (or the guard will, 4 hours after it started)."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,7 @@
-# The app as an ECS Fargate service behind the load balancer, plus three one-off task
+# The app as an ECS Fargate service behind the load balancer, plus one-off task
 # definitions run by infra/scripts/ecs-run.sh: db-setup (database users, as the RDS
-# master), migrate (as the migrator) and admin-bootstrap (the first admin, as the app user).
+# master), migrate (as the migrator), admin-bootstrap (the first admin, as the app user)
+# and smoke (checks the running site).
 # Every container runs as uid 1000 with a read-only root and no Linux capabilities;
 # ECS Exec stays off, so nobody can open a shell in a task.
 
@@ -80,6 +81,13 @@ locals {
         SEED_ADMIN_PASSWORD = { arn = var.secret_arns.admin_bootstrap, key = "SEED_ADMIN_PASSWORD" }
       })
       environment = local.db_env
+    }
+    # Read-only requests to the public site (scripts/smoke.ts): no secrets, no database
+    smoke = {
+      image       = "tools"
+      command     = ["tsx", "scripts/smoke.ts"]
+      secrets     = {}
+      environment = { SITE_URL = var.site_url, NODE_ENV = "production" }
     }
   }
 
