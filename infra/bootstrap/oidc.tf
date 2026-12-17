@@ -3,7 +3,7 @@ locals {
   repo_subject  = var.github_subject_prefix
   boundary_name = "aurelia-ci-boundary"
   boundary_arn  = "${local.iam_prefix}:policy/${local.boundary_name}"
-  ci_role_names = ["aurelia-gha-plan", "aurelia-gha-apply"]
+  ci_role_names = ["aurelia-gha-plan", "aurelia-gha-apply", "aurelia-gha-staging"]
 
   # Services the project's stacks use (phase 8 modules); CI can never act outside them
   project_services = [
@@ -79,7 +79,7 @@ data "aws_iam_policy_document" "boundary" {
       "iam:AddClientIDToOpenIDConnectProvider", "iam:RemoveClientIDFromOpenIDConnectProvider",
     ]
     resources = concat(
-      [local.boundary_arn, aws_iam_openid_connect_provider.github.arn],
+      [local.boundary_arn, aws_iam_openid_connect_provider.github.arn, "${local.iam_prefix}:policy/aurelia-gha-*"],
       [for r in local.ci_role_names : "${local.iam_prefix}:role/${r}"],
     )
   }
@@ -99,6 +99,41 @@ data "aws_iam_policy_document" "boundary" {
     effect    = "Deny"
     actions   = ["kms:ScheduleKeyDeletion", "kms:DisableKey", "kms:PutKeyPolicy", "kms:DisableKeyRotation"]
     resources = [aws_kms_key.state.arn]
+  }
+
+  # What no pipeline, and no role a pipeline creates, may ever remove: the database
+  # snapshots, the audit trail, and the parts of staging that stay up
+  statement {
+    sid    = "NeverDestroyTheRecord"
+    effect = "Deny"
+    actions = [
+      "rds:DeleteDBSnapshot", "cloudtrail:DeleteTrail", "cloudtrail:StopLogging", "cloudtrail:UpdateTrail",
+      "cloudtrail:PutEventSelectors", "ecr:DeleteRepository", "ecr:BatchDeleteImage", "ses:DeleteEmailIdentity",
+      "ses:DeleteConfigurationSet",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "NeverDeletePersistentStores"
+    effect = "Deny"
+    actions = [
+      "s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:PutBucketPolicy", "s3:PutBucketVersioning",
+      "s3:PutLifecycleConfiguration", "secretsmanager:DeleteSecret", "secretsmanager:PutSecretValue",
+      "secretsmanager:UpdateSecret",
+    ]
+    resources = [
+      "arn:${data.aws_partition.current.partition}:s3:::aurelia-media-*",
+      "arn:${data.aws_partition.current.partition}:s3:::aurelia-cloudtrail-*",
+      "arn:${data.aws_partition.current.partition}:secretsmanager:*:${var.account_id}:secret:aurelia/*",
+    ]
+  }
+
+  statement {
+    sid       = "NeverDeleteAuditLogs"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObject"]
+    resources = ["arn:${data.aws_partition.current.partition}:s3:::aurelia-cloudtrail-*/*"]
   }
 
   # The account also runs instances that aren't this project's: leave anything not tagged
