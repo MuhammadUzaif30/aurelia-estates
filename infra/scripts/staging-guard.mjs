@@ -46,6 +46,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     spendLimit: Number(e.SPEND_LIMIT_USD),
   });
   console.log(`${teardown ? "TEAR DOWN" : "OK"}: ${reason}`);
-  if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, `teardown=${teardown}\nreason=${reason}\n`);
+  if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, `up=${Number(e.RESOURCES) > 0}\nteardown=${teardown}\nreason=${reason}\n`);
   if (e.GITHUB_STEP_SUMMARY) appendFileSync(e.GITHUB_STEP_SUMMARY, `**${teardown ? "Tearing down" : "Nothing to do"}:** ${reason}\n`);
 }
