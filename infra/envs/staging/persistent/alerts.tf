@@ -85,6 +85,10 @@ resource "aws_sns_topic_subscription" "email_feedback" {
 # (modules/ecs-app/iam.tf), so renaming it here stops email until that changes as well.
 resource "aws_sesv2_configuration_set" "this" {
   configuration_set_name = "aurelia-staging"
+
+  # Empty on purpose: AWS returns this block with its defaults, and leaving it out makes
+  # every plan try to remove it
+  delivery_options {}
 }
 
 resource "aws_sesv2_configuration_set_event_destination" "feedback" {
