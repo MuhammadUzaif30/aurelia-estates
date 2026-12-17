@@ -158,6 +158,7 @@ module "app" {
   site_url                  = module.site_cdn.site_url
   media_public_url          = data.aws_ssm_parameter.media_public_url.insecure_value
   email = {
+    from_address         = var.ses_from
     from_parameter_arn   = aws_ssm_parameter.ses_from.arn
     notify_parameter_arn = aws_ssm_parameter.enquiry_notify_email.arn
   }
