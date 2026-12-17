@@ -29,9 +29,9 @@ const EMPTY: Omit<ListingFormValues, "id"> = {
   kanal: "",
   marla: "",
   areaSqft: "",
-  bedrooms: "0",
-  bathrooms: "0",
-  parking: "0",
+  bedrooms: "",
+  bathrooms: "",
+  parking: "",
   yearBuilt: "",
   amenities: "",
   address: "",
@@ -86,7 +86,7 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
       <input type="hidden" name="id" value={v.id} />
 
       <Fieldset legend="Basics">
-        <Field label="Title" name="title" error={fe.title} className="sm:col-span-2">
+        <Field label="Title" name="title" need="required" error={fe.title} className="sm:col-span-2">
           <input
             {...controlProps("title", fe.title)}
             defaultValue={v.title}
@@ -175,6 +175,7 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
         <Field
           label={purpose === "RENT" ? "Monthly rent (PKR)" : "Price (PKR)"}
           name="pricePkr"
+          need="publish"
           error={fe.pricePkr}
           hint={pricePreview ?? "Whole rupees, e.g. 85000000"}
           className="sm:col-span-2"
@@ -243,10 +244,10 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
       </Fieldset>
 
       <Fieldset legend="Location">
-        <Field label="Street address" name="address" error={fe.address} className="sm:col-span-2">
+        <Field label="Street address" name="address" need="publish" error={fe.address} className="sm:col-span-2">
           <input {...controlProps("address", fe.address)} defaultValue={v.address} maxLength={200} />
         </Field>
-        <Field label="Sector or society" name="area" error={fe.area} hint="e.g. F-6, DHA Phase 2">
+        <Field label="Sector or society" name="area" need="publish" error={fe.area} hint="e.g. F-6, DHA Phase 2">
           <input {...controlProps("area", fe.area)} defaultValue={v.area} list="area-options" maxLength={80} />
           <datalist id="area-options">
             {options.areas.map((a) => (
@@ -254,13 +255,13 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
             ))}
           </datalist>
         </Field>
-        <Field label="City" name="city" error={fe.city}>
+        <Field label="City" name="city" need="required" error={fe.city}>
           <input {...controlProps("city", fe.city)} defaultValue={v.city} maxLength={80} />
         </Field>
-        <Field label="Latitude" name="latitude" error={fe.latitude} hint="From Google Maps: right-click the plot">
+        <Field label="Latitude" name="latitude" need="publish" error={fe.latitude} hint="From Google Maps: right-click the plot">
           <input {...controlProps("latitude", fe.latitude)} defaultValue={v.latitude} inputMode="decimal" />
         </Field>
-        <Field label="Longitude" name="longitude" error={fe.longitude}>
+        <Field label="Longitude" name="longitude" need="publish" error={fe.longitude}>
           <input {...controlProps("longitude", fe.longitude)} defaultValue={v.longitude} inputMode="decimal" />
         </Field>
       </Fieldset>

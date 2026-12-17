@@ -6,11 +6,27 @@ import { cn } from "@/lib/utils";
 export const controlClass =
   "w-full border border-input bg-canvas px-3 py-2.5 text-contrast transition-colors outline-none placeholder:text-subtle focus:border-brand aria-invalid:border-destructive disabled:opacity-60";
 
+/** What a field is needed for, shown as words beside its label (never colour alone). */
+export type Need = "required" | "publish";
+export const NEED_TEXT: Record<Need, string> = { required: "Required", publish: "Needed to publish" };
+
+export function NeedNote({ need }: { need?: Need }) {
+  if (!need) return null;
+  // The space keeps the accessible name readable ("Title Required", not "TitleRequired")
+  return (
+    <>
+      {" "}
+      <span className="ml-1 font-sans text-xs font-normal tracking-normal text-subtle">{NEED_TEXT[need]}</span>
+    </>
+  );
+}
+
 export function Field({
   label,
   name,
   error,
   hint,
+  need,
   className,
   children,
 }: {
@@ -18,6 +34,8 @@ export function Field({
   name: string;
   error?: string;
   hint?: string;
+  /** "required" to save at all; "publish" to go live (drafts may leave it empty) */
+  need?: Need;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -25,6 +43,7 @@ export function Field({
     <div className={cn("space-y-1.5", className)}>
       <label htmlFor={name} className="field-label">
         {label}
+        <NeedNote need={need} />
       </label>
       {children}
       {hint && !error && <p className="text-sm text-subtle">{hint}</p>}

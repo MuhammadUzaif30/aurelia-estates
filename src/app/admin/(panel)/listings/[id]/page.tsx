@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/admin/fields";
 import { DeleteListingButton } from "@/components/admin/delete-listing-button";
+import { NeedNote } from "@/components/admin/fields";
 import { ListingForm, type ListingFormValues } from "@/components/admin/listing-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { PhotoManager } from "@/components/admin/photo-manager";
@@ -49,9 +50,10 @@ async function EditListingPageContent({ params, searchParams }: PageProps<"/admi
     kanal: p.landMarla ? String(land.kanal) : "",
     marla: p.landMarla ? String(land.marla) : "",
     areaSqft: p.areaSqft ? String(p.areaSqft) : "",
-    bedrooms: String(p.bedrooms),
-    bathrooms: String(p.bathrooms),
-    parking: String(p.parking),
+    // 0 means "not stated": shown blank, like a new listing
+    bedrooms: p.bedrooms ? String(p.bedrooms) : "",
+    bathrooms: p.bathrooms ? String(p.bathrooms) : "",
+    parking: p.parking ? String(p.parking) : "",
     yearBuilt: p.yearBuilt ? String(p.yearBuilt) : "",
     amenities: p.amenities.join(", "),
     address: p.address,
@@ -90,6 +92,7 @@ async function EditListingPageContent({ params, searchParams }: PageProps<"/admi
         <section aria-labelledby="photos-heading" className="mt-14 border-t border-contrast/10 pt-6">
           <h2 id="photos-heading" className="mb-5 font-display text-2xl">
             Photos
+            <NeedNote need="publish" />
           </h2>
           <PhotoManager propertyId={p.id} photos={p.images} />
         </section>

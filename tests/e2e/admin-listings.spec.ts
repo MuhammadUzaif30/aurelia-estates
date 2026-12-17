@@ -238,3 +238,14 @@ test("the status choices follow sale or rent", async ({ page }) => {
   await expect(status.locator("option")).toHaveText(["Available", "Under offer", "Rented"]);
   await expect(status).toHaveValue("RENTED");
 });
+
+test("the form says what's required and what publishing needs, and rooms start blank", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/admin/listings/new");
+  await expect(page.getByLabel("Title Required")).toBeVisible();
+  await expect(page.getByLabel("City Required")).toBeVisible();
+  for (const label of ["Price (PKR) Needed to publish", "Street address Needed to publish", "Sector or society Needed to publish"]) {
+    await expect(page.getByLabel(label)).toBeVisible();
+  }
+  for (const label of ["Bedrooms", "Bathrooms", "Parking spaces"]) await expect(page.getByLabel(label)).toHaveValue("");
+});
