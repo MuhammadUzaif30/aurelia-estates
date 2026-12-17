@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { saveListing, type ListingFormState } from "@/app/admin/actions/listings";
 import { controlProps, Field, Fieldset, primaryButton, secondaryButton } from "@/components/admin/fields";
+import { LocationPicker } from "@/components/admin/location-picker";
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
 import { Check, Circle, TriangleAlert } from "lucide-react";
@@ -75,6 +76,15 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
   const [facts, setFacts] = useState(() => checklistFacts(v as unknown as Record<string, string>, v.imageCount));
   const [featured, setFeatured] = useState(v.featured);
 
+  function onEdit(form: HTMLFormElement, target: EventTarget) {
+    setEditedAt(state);
+    // The map location field reports through LocationPicker's onChange: its hidden inputs
+    // haven't updated yet when this event bubbles, so reading them here would be stale
+    if ((target as HTMLElement).id === "mapLocation") return;
+    const fd = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    setFacts((f) => ({ ...checklistFacts(fd, v.imageCount), latitude: f.latitude, longitude: f.longitude }));
+  }
+
   const fe = state.fieldErrors ?? {};
   // Fields the type doesn't use stay mounted but hidden and disabled: not submitted, and
   // switching the type back restores what was typed
@@ -87,14 +97,8 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
     <form
       noValidate
       className="space-y-10"
-      onInput={(e) => {
-        setEditedAt(state);
-        setFacts(checklistFacts(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, v.imageCount));
-      }}
-      onChange={(e) => {
-        setEditedAt(state);
-        setFacts(checklistFacts(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, v.imageCount));
-      }}
+      onInput={(e) => onEdit(e.currentTarget, e.target)}
+      onChange={(e) => onEdit(e.currentTarget, e.target)}
       // Submitted via a transition rather than the action prop, so a failed save
       // doesn't reset the fields the admin just typed
       onSubmit={(e) => {
@@ -286,14 +290,24 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
           </datalist>
         </Field>
         <Field label="City" name="city" need="required" error={fe.city}>
-          <input {...controlProps("city", fe.city)} defaultValue={v.city} maxLength={80} />
+          <select {...controlProps("city", fe.city)} defaultValue={v.city || "Islamabad"}>
+            {/* Any other stored city stays selectable, so editing never changes it */}
+            {[...new Set(["Islamabad", "Rawalpindi", ...(v.city ? [v.city] : [])])].map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </Field>
-        <Field label="Latitude" name="latitude" need="publish" error={fe.latitude} hint="From Google Maps: right-click the plot">
-          <input {...controlProps("latitude", fe.latitude)} defaultValue={v.latitude} inputMode="decimal" />
-        </Field>
-        <Field label="Longitude" name="longitude" need="publish" error={fe.longitude}>
-          <input {...controlProps("longitude", fe.longitude)} defaultValue={v.longitude} inputMode="decimal" />
-        </Field>
+        <LocationPicker
+          defaultLatitude={v.latitude}
+          defaultLongitude={v.longitude}
+          error={fe.latitude ?? fe.longitude}
+          onChange={(point) => {
+            setEditedAt(state);
+            setFacts((f) => ({ ...f, latitude: point?.latitude ?? null, longitude: point?.longitude ?? null }));
+          }}
+        />
       </Fieldset>
 
       <Fieldset legend="Media">
