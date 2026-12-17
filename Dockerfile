@@ -14,12 +14,21 @@
 ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # ── deps: install once, generate the Prisma client ────────────────────────────
+# ── certs: AWS RDS root certificates for ap-southeast-2 (RSA2048, RSA4096 and ECC384 G1),
+# so database connections verify the server (src/lib/database-url.ts). Pinned by checksum:
+# a changed file fails the build; update it if AWS republishes the bundle.
+FROM scratch AS certs
+ADD --checksum=sha256:d73890748b5a95551800df8a6f07c9c800e32ed34da7e6c9505918bf8ac2398b --chmod=444 \
+    https://truststore.pki.rds.amazonaws.com/ap-southeast-2/ap-southeast-2-bundle.pem /rds-ca-bundle.pem
+
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     # prisma.config.ts reads DATABASE_URL; generate never connects
     DATABASE_URL=postgresql://build:build@127.0.0.1:1/none
 COPY package.json package-lock.json prisma.config.ts ./
+# prisma.config.ts builds the URL with this (no imports of its own)
+COPY src/lib/database-url.ts ./src/lib/
 COPY prisma ./prisma
 COPY scripts/copy-maplibre-worker.mjs ./scripts/
 # postinstall: prisma generate (→ src/generated/prisma) and the MapLibre worker (→ public/vendor)
@@ -62,6 +71,11 @@ RUN apt-get update \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# RDS CA bundle; used only when the database is given as DB_* settings
+# No --chmod here: it would also apply to the new certs/ folder and make it unsearchable;
+# the file keeps its read-only 444 from the certs stage
+COPY --from=certs /rds-ca-bundle.pem /app/certs/rds-ca-bundle.pem
+ENV DB_TLS_CA=/app/certs/rds-ca-bundle.pem
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json package-lock.json prisma.config.ts tsconfig.json ./
 COPY --chown=node:node prisma ./prisma
@@ -89,6 +103,11 @@ RUN apt-get update \
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# RDS CA bundle; used only when the database is given as DB_* settings
+# No --chmod here: it would also apply to the new certs/ folder and make it unsearchable;
+# the file keeps its read-only 444 from the certs stage
+COPY --from=certs /rds-ca-bundle.pem /app/certs/rds-ca-bundle.pem
+ENV DB_TLS_CA=/app/certs/rds-ca-bundle.pem
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public

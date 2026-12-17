@@ -222,3 +222,6 @@ jobs:
 
       - name: Smoke test against a fresh empty database
         run: scripts/docker-smoke.sh aurelia-app:ci aurelia-tools:ci
+
+      - name: Database TLS is verified by both drivers (throwaway TLS PostgreSQL)
+        run: scripts/db-tls-smoke.sh aurelia-tools:ci aurelia-app:ci

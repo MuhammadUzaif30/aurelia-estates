@@ -67,6 +67,19 @@ Each app task keeps its own in-memory cache: the `"use cache"` data, the ISR pag
 - **Prod runs two tasks only for demos,** with a short `cacheLife` on public data so the tasks converge within minutes of an edit.
 - **The alternative, not built:** a shared cache. Next.js's `cacheHandlers` option can point the `"use cache"` layer at a shared store such as Redis on ElastiCache, and `refreshTags()` then invalidates tags on every task at once. It gives instant consistency across any number of tasks, for about $15 a month more (the smallest ElastiCache node) plus a cache-handler module. Worth it if the site ever needs more than one task all the time.
 
+## Database connection
+
+- **Locally, in Compose and in CI:** set `DATABASE_URL`.
+- **On AWS:** set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`, plus `DB_PORT` if it isn't 5432. Don't set `DATABASE_URL` as well.
+  - The password is injected from Secrets Manager.
+  - The images set `DB_TLS_CA` to the AWS RDS root certificates for ap-southeast-2. They're downloaded at build time and pinned by checksum.
+- **How the connection string is built** (`src/lib/database-url.ts`): one per driver, and **both always verify the server's certificate and host name**:
+  - for the app and scripts (node-pg): `sslmode=verify-full&sslrootcert=…`;
+  - for `prisma migrate`: `sslmode=require&sslcert=…&sslaccept=strict`.
+  
+  The two drivers read TLS settings differently. Given node-pg's settings, Prisma's engine connects *without* checking the certificate. Given Prisma's settings, node-pg reads `sslcert` as a client certificate.
+- **Tested in CI:** `scripts/db-tls-smoke.sh` runs the tools image against a throwaway TLS PostgreSQL. For each driver, the right CA connects, while a wrong CA and an uncovered host name are refused.
+
 ## Admin access
 
 There is a single admin role; accounts are created from the command line, never from the site.
@@ -86,7 +99,7 @@ SEED_ADMIN_PASSWORD='<a strong, unique password>' \
 npm run admin:bootstrap
 ```
 
-- It runs with the production `DATABASE_URL` (on AWS, as a one-off ECS task with the values injected from Secrets Manager).
+- It runs against the production database. On AWS it runs as a one-off ECS task with the `DB_*` settings, and the password is injected from Secrets Manager (see "Database connection" above).
 - With `NODE_ENV=production`, the script **refuses** an unset password, the local default `change-me-locally`, and anything that fails the password rules below. The seed has the same guard.
 - It creates the admin only if that email doesn't exist yet; otherwise it changes nothing, so running it twice is safe.
 - Afterwards, sign in at `/admin`, change the password under **Account**, and remove `SEED_ADMIN_PASSWORD` from wherever it was set.

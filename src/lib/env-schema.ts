@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveDatabaseUrl } from "./database-url";
 
 // Pure schema so it can be unit-tested; src/lib/env.ts applies it to process.env.
 
@@ -28,7 +29,8 @@ const optionalEmail = z
 
 const base = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  /** Given directly, or built from DB_HOST and the other DB_* settings (see database-url.ts). */
+  DATABASE_URL: z.string().min(1, "DATABASE_URL (or DB_HOST and the other DB_* settings) is required"),
   /** Public origin, used for sitemap.xml and robots.txt. */
   SITE_URL: z
     .url()
@@ -59,7 +61,13 @@ export type Env = Omit<z.infer<typeof base>, "SESSION_SECRET" | "IP_HASH_SALT"> 
 };
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const parsed = base.safeParse(source);
+  let databaseUrl: string | undefined;
+  try {
+    databaseUrl = resolveDatabaseUrl(source, "node-pg");
+  } catch (error) {
+    throw new Error(`Invalid environment:\n  ${(error as Error).message}`);
+  }
+  const parsed = base.safeParse({ ...source, DATABASE_URL: databaseUrl });
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`);
     throw new Error(`Invalid environment:\n${lines.join("\n")}`);
