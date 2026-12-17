@@ -56,7 +56,17 @@ data "aws_iam_policy_document" "execution" {
   statement {
     sid       = "ReadItsSecrets"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = distinct([for s in values(each.value.secrets) : s.arn])
+    resources = distinct([for s in values(each.value.secrets) : s.arn if startswith(s.arn, "arn:aws:secretsmanager:")])
+  }
+
+  # SecureString parameters, encrypted with the account's default aws/ssm key
+  dynamic "statement" {
+    for_each = length([for s in values(each.value.secrets) : s if startswith(s.arn, "arn:aws:ssm:")]) > 0 ? [1] : []
+    content {
+      sid       = "ReadItsParameters"
+      actions   = ["ssm:GetParameters"]
+      resources = distinct([for s in values(each.value.secrets) : s.arn if startswith(s.arn, "arn:aws:ssm:")])
+    }
   }
 }
 
@@ -70,7 +80,7 @@ resource "aws_iam_role_policy" "execution" {
 # ── The app's own permissions (task role): media uploads and their checks ──────────────
 resource "aws_iam_role" "app_task" {
   name                 = "${var.name}-app-task"
-  description          = "The app's AWS permissions: objects in the media bucket"
+  description          = "The app's AWS permissions: objects in the media bucket, and email"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
   permissions_boundary = var.permissions_boundary_arn
 }
@@ -86,12 +96,24 @@ data "aws_iam_policy_document" "app_task" {
     ]
     resources = ["${var.media_bucket.arn}/*"]
   }
-  # Email (SES) is added with the site's domain in phase 8 PR 4; until then sending fails
-  # and the enquiry records the failure, as designed.
+
+  # Enquiry emails. Only this project's SES identities (tagged Project=aurelia by the
+  # persistent stack), without naming the address here. In the SES sandbox the recipient
+  # must be one of them too, which this also covers.
+  statement {
+    sid       = "SendEmail"
+    actions   = ["ses:SendEmail"]
+    resources = ["arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["aurelia"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "app_task" {
-  name   = "media-objects"
+  name   = "media-and-email"
   role   = aws_iam_role.app_task.id
   policy = data.aws_iam_policy_document.app_task.json
 }

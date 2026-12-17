@@ -32,8 +32,12 @@ output "db_security_group_id" {
 }
 
 output "site_url" {
-  description = "The staging site: HTTP, reachable only from allowed_ingress_cidr."
-  value       = module.app.site_url
+  description = "The staging site: HTTPS through CloudFront; the WAF lets in only allowed_ingress_cidr."
+  value       = module.site_cdn.site_url
+}
+
+output "site_distribution_id" {
+  value = module.site_cdn.distribution_id
 }
 
 output "cluster_name" {

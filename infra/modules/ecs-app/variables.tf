@@ -11,8 +11,8 @@ variable "vpc_id" {
   type = string
 }
 
-variable "public_subnet_ids" {
-  description = "Subnets for the load balancer."
+variable "alb_subnet_ids" {
+  description = "Private subnets for the internal load balancer (CloudFront's VPC origin reaches it there)."
   type        = list(string)
 }
 
@@ -21,10 +21,27 @@ variable "app_subnet_ids" {
   type        = list(string)
 }
 
-variable "allowed_ingress_cidrs" {
-  description = "The only addresses that may reach the load balancer (HTTP, port 80)."
-  type        = list(string)
-  sensitive   = true
+variable "cloudfront_prefix_list_id" {
+  description = "CloudFront's origin-facing managed prefix list: the only source the load balancer accepts."
+  type        = string
+}
+
+variable "site_url" {
+  description = "SITE_URL: the site's https address (the CloudFront distribution)."
+  type        = string
+}
+
+variable "media_public_url" {
+  description = "S3_PUBLIC_URL: the media distribution's https address."
+  type        = string
+}
+
+variable "email" {
+  description = "SSM SecureString parameter ARNs for SES_FROM and ENQUIRY_NOTIFY_EMAIL (the addresses never enter a task definition or a plan)."
+  type = object({
+    from_parameter_arn   = string
+    notify_parameter_arn = string
+  })
 }
 
 variable "app_image" {

@@ -7,9 +7,9 @@ All stacks run in account `525954222038`, region `ap-southeast-2`. Each stack re
 | `bootstrap/` | `bootstrap/…` | state bucket and key, GitHub OIDC roles, budget and anomaly alerts | always on; the owner applies it |
 | `envs/shared/` | `shared/…` | ECR: `aurelia-app` and `aurelia-tools`, shared by every environment (build once, promote) | always on |
 | `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and its CloudFront distribution, the app's secrets, the SES sender | always on |
-| `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind a load balancer; later CloudFront | up only for work or demos |
+| `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind an internal load balancer, the site's CloudFront distribution and WAF | up only for work or demos |
 
-Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `cdn-certificate`, `postgres`, `app-secrets` and `ecs-app`.
+Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `site-cdn`, `cdn-certificate`, `postgres`, `app-secrets` and `ecs-app`.
 
 ## Applying
 
@@ -103,10 +103,13 @@ Both live in `envs/staging/persistent`, so they don't change between sessions.
 
 ## Staging sessions
 
-The ephemeral stack holds the network, the database and the app. Until CloudFront arrives (phase 8 PR 4), the site is plain **HTTP**, and the load balancer accepts connections from **one address only**: yours.
+The ephemeral stack holds the network, the database, the app and the site's front door.
 
-- **HTTP has one effect:** admin sign-in doesn't work. The session cookie is `Secure`, and browsers won't store a `Secure` cookie over plain HTTP. The public pages work.
-- **Email (SES)** reaches the app with phase 8 PR 4's second part, so enquiries record "email failed" until then.
+- **HTTPS at a `*.cloudfront.net` address**, with CloudFront's own certificate (`modules/site-cdn`). A custom domain is optional and off by default: set `site_domain` and `route53_zone_id`.
+- **One address only: yours.** The site's WAF runs AWS's managed rules, blocks `/api/health/db`, rate-limits each address (stricter for POSTs), then lets in only `TF_VAR_allowed_ingress_cidr`. Everyone else gets 403.
+- **The load balancer is internal**, in the private subnets. CloudFront reaches it through a VPC origin, and its security group accepts only CloudFront's origin-facing prefix list. It has no public address.
+- **Email:** the app gets `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM SecureString parameters, so the addresses never appear in a task definition or a plan. It may send only from this project's SES identities. In the SES sandbox, the visitor's auto-reply reaches only verified addresses; the app logs that and carries on.
+- **CloudFront takes time:** the VPC origin and the distribution add about 15 minutes to bringing the stack up, and about as much to taking it down.
 
 **Bring it up**
 
@@ -116,11 +119,14 @@ export TF_VAR_allowed_ingress_cidr="$(curl -fsS https://checkip.amazonaws.com)/3
 # The images to run: a commit whose images the images workflow pushed
 export TF_VAR_image_tag="$(aws ecr describe-images --repository-name aurelia-app --no-paginate \
   --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageTags[0]' --output text)"
+# The SES addresses, as in "Media and email" above (for example from a chmod 600 file
+# outside the repository that exports TF_VAR_ses_from and TF_VAR_enquiry_notify_email)
+. ~/.config/aurelia/ses.env
 # Optional: the previous session's data
 # export TF_VAR_restore_db_from_snapshot=aurelia-staging-final-YYYYMMDD-hhmmss
 
 terraform -chdir=infra/envs/staging/ephemeral plan -out=up.tfplan   # review it
-terraform -chdir=infra/envs/staging/ephemeral apply up.tfplan        # about 10 minutes, mostly RDS
+terraform -chdir=infra/envs/staging/ephemeral apply up.tfplan        # about 15 to 25 minutes: RDS and CloudFront
 ```
 
 Then run the one-off tasks, in this order. Each one waits for its task and prints the task's log:
@@ -137,7 +143,7 @@ terraform -chdir=infra/envs/staging/ephemeral output site_url
 
 | Task | Image | Database user | Secrets it receives |
 | --- | --- | --- | --- |
-| app (service) | `aurelia-app` | `aurelia_app` (reads and writes rows) | `SESSION_SECRET`, `IP_HASH_SALT`, its database login |
+| app (service) | `aurelia-app` | `aurelia_app` (reads and writes rows) | `SESSION_SECRET`, `IP_HASH_SALT`, its database login, `SES_FROM`, `ENQUIRY_NOTIFY_EMAIL` |
 | `db-setup` | `aurelia-tools` | the RDS master | master, app and migrator logins |
 | `migrate` | `aurelia-tools` | `aurelia_migrator` (owns the schema) | the migrator login |
 | `admin-bootstrap` | `aurelia-tools` | `aurelia_app` | app secrets, its login, the admin credentials |
@@ -145,12 +151,12 @@ terraform -chdir=infra/envs/staging/ephemeral output site_url
 - **Execution roles:** each task has its own, which can read only that task's secrets; the RDS master password only ever reaches `db-setup`.
 - **Containers:** all run as uid 1000 with a read-only root filesystem and no Linux capabilities. They write only to task volumes the images declare.
 - **No shell access:** ECS Exec is off, so nobody can open a shell in a task.
-- **No public addresses:** tasks run in the private subnets. `/api/health/db` answers 404 at the load balancer.
+- **No public addresses:** tasks and the load balancer run in the private subnets. `/api/health/db` is blocked by the WAF, and answers 404 at the load balancer too.
 
 **Take it down**
 
 ```sh
-infra/scripts/staging-down.sh
+infra/scripts/staging-down.sh   # with the same TF_VARs as the apply, the SES addresses included
 ```
 
 The script plans, shows and asks before each of its two steps:
@@ -175,7 +181,8 @@ Each destroy gets its own snapshot name, so a repeated or retried destroy never 
 | App on Fargate (0.5 vCPU, 1 GB, x86) | about $0.030 an hour | $0.04856 per vCPU-hour + $0.00532 per GB-hour |
 | One-off tasks (0.25 vCPU, 1 GB) | under a cent each | they run for a minute or two |
 | Load balancer | about $0.025 an hour plus about $0.008 per LCU-hour | light staging traffic stays under 1 LCU |
-| Load balancer public IPv4 addresses (2) | $0.01 an hour | $0.005 per address-hour |
+| Site WAF (web ACL, 6 rules and managed groups) | about $0.015 an hour | $5 per web ACL and $1 per rule per month, billed by the hour; $0.60 per million requests |
+| Site CloudFront distribution and VPC origin | nothing for staging traffic | the free tier covers 1 TB and 10 million requests a month; the load balancer has no public addresses now |
 | CloudWatch Logs (app) | cents | kept 14 days |
 | Final snapshot after each destroy | about $0.095 per GB-month of data | a few cents for staging's data; delete old ones |
 | Media CloudFront distribution (persistent) | nothing while idle | the free tier covers 1 TB and 10 million requests a month |
@@ -183,7 +190,7 @@ Each destroy gets its own snapshot name, so a repeated or retried destroy never 
 
 **The database:** about **$0.03 an hour** while up ($21 a month if left on 24/7). Performance Insights (7 days) and the 7-day automated backups are within the free allowance.
 
-**The whole ephemeral stack:** about **$0.16 an hour**, roughly $0.065 for the NAT gateway, $0.03 for the database, $0.03 for the app and $0.035 for the load balancer, or about $115 a month if never destroyed. A two-hour session costs about 35 to 50 cents. The first session (1.8 hours) cost about 45 to 50 cents: pulling the images through the NAT gateway was about a third of it.
+**The whole ephemeral stack:** about **$0.165 an hour**, roughly $0.065 for the NAT gateway, $0.03 for the database, $0.03 for the app, $0.025 for the load balancer and $0.015 for the WAF, or about $120 a month if never destroyed. A two-hour session costs about 35 to 50 cents. The first session (1.8 hours) cost about 45 to 50 cents: pulling the images through the NAT gateway was about a third of it.
 
 ## Rules
 

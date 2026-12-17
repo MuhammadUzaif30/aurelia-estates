@@ -1,6 +1,6 @@
 # Staging pieces created for a work or demo session and destroyed afterwards: the network,
-# the database, and the app on ECS behind a load balancer. CloudFront and HTTPS come in
-# phase 8 PR 4. Bring it up and down as infra/README.md describes ("Staging sessions").
+# the database, the app on ECS behind an internal load balancer, and the site's CloudFront
+# distribution and WAF. Bring it up and down as infra/README.md describes ("Staging sessions").
 module "network" {
   source                   = "../../../modules/network"
   name                     = "aurelia-staging"
@@ -61,6 +61,16 @@ data "aws_s3_bucket" "media" {
   bucket = "aurelia-media-staging-${var.account_id}-${var.region}"
 }
 
+# The media distribution's address (persistent stack)
+data "aws_ssm_parameter" "media_public_url" {
+  name = "/aurelia/staging/media-public-url"
+}
+
+# The only source the internal load balancer accepts
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
 # Warns (in the plan) if the images for image_tag were never pushed
 check "images_exist" {
   data "aws_ecr_image" "app" {
@@ -74,16 +84,83 @@ check "images_exist" {
   }
 }
 
-# ── The app on ECS Fargate behind a load balancer (HTTP, allowed address only) ────────
-module "app" {
-  source            = "../../../modules/ecs-app"
-  name              = "aurelia-staging"
-  region            = var.region
-  vpc_id            = module.network.vpc_id
-  public_subnet_ids = module.network.public_subnet_ids
-  app_subnet_ids    = module.network.app_subnet_ids
+# ── The site: CloudFront and its WAF, then the internal load balancer ─────────────────
+# Only with a custom site domain (off by default)
+module "site_certificate" {
+  source = "../../../modules/cdn-certificate"
+  count  = var.site_domain == null ? 0 : 1
+  providers = {
+    aws = aws.us_east_1
+  }
 
+  domain_name     = var.site_domain
+  route53_zone_id = var.route53_zone_id
+}
+
+module "site_cdn" {
+  source = "../../../modules/site-cdn"
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  name                  = "aurelia-staging"
+  alb_arn               = module.app.alb_arn
+  alb_dns_name          = module.app.alb_dns_name
   allowed_ingress_cidrs = [var.allowed_ingress_cidr]
+  custom_domain         = var.site_domain
+  certificate_arn       = one(module.site_certificate[*].certificate_arn)
+  route53_zone_id       = var.route53_zone_id
+}
+
+# The media bucket's CORS rule names this session's site, so it lives here: uploads (POST)
+# and the 360° viewer's texture loads (GET, HEAD). Removed with the session.
+resource "aws_s3_bucket_cors_configuration" "media" {
+  bucket = data.aws_s3_bucket.media.id
+
+  cors_rule {
+    allowed_origins = [module.site_cdn.site_url]
+    allowed_methods = ["GET", "HEAD", "POST"]
+    allowed_headers = ["*"]
+    expose_headers  = ["ETag"]
+    max_age_seconds = 3000
+  }
+}
+
+# The email addresses reach the app as task secrets from SSM, so they never appear in a task
+# definition or a plan. Encrypted with the account's default aws/ssm key.
+resource "aws_ssm_parameter" "ses_from" {
+  #checkov:skip=CKV_AWS_337:The default aws/ssm key is enough for an email address; a customer key would cost $1 a month for nothing
+  name        = "/aurelia/staging/ses-from"
+  description = "SES_FROM for the app"
+  type        = "SecureString"
+  value       = "Aurelia Estates <${var.ses_from}>"
+}
+
+resource "aws_ssm_parameter" "enquiry_notify_email" {
+  #checkov:skip=CKV_AWS_337:The default aws/ssm key is enough for an email address; a customer key would cost $1 a month for nothing
+  name        = "/aurelia/staging/enquiry-notify-email"
+  description = "ENQUIRY_NOTIFY_EMAIL for the app"
+  type        = "SecureString"
+  value       = var.enquiry_notify_email
+}
+
+# ── The app on ECS Fargate behind the internal load balancer ─────────────────────────
+module "app" {
+  source         = "../../../modules/ecs-app"
+  name           = "aurelia-staging"
+  region         = var.region
+  vpc_id         = module.network.vpc_id
+  alb_subnet_ids = module.network.app_subnet_ids
+  app_subnet_ids = module.network.app_subnet_ids
+
+  cloudfront_prefix_list_id = data.aws_ec2_managed_prefix_list.cloudfront.id
+  site_url                  = module.site_cdn.site_url
+  media_public_url          = data.aws_ssm_parameter.media_public_url.insecure_value
+  email = {
+    from_parameter_arn   = aws_ssm_parameter.ses_from.arn
+    notify_parameter_arn = aws_ssm_parameter.enquiry_notify_email.arn
+  }
 
   app_image   = "${data.aws_ecr_repository.app.repository_url}:${var.image_tag}"
   tools_image = "${data.aws_ecr_repository.tools.repository_url}:${var.image_tag}"

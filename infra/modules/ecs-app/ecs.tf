@@ -24,25 +24,29 @@ locals {
     # DB_TLS_CA is set by both images (the RDS CA bundle)
     AWS_REGION = var.region
     NODE_ENV   = "production"
-    # staging: starts on plain http and without an SES sender, logging
-    # startup.delivery_not_ready, until CloudFront (https) and SES arrive in 8d. Unset
-    # would mean production, which refuses both. Never "local" on AWS.
+    # staging: the startup check warns instead of refusing to start if delivery isn't
+    # ready. Unset would mean production. Never "local" on AWS.
     APP_ENV  = "staging"
-    SITE_URL = "http://${aws_lb.this.dns_name}"
+    SITE_URL = var.site_url
   }
 
   families = {
     app = {
       image   = "app"
       command = null
-      secrets = merge(local.app_secrets, local.as_app_user)
+      # key = null: the whole value of an SSM parameter
+      secrets = merge(local.app_secrets, local.as_app_user, {
+        SES_FROM             = { arn = var.email.from_parameter_arn, key = null }
+        ENQUIRY_NOTIFY_EMAIL = { arn = var.email.notify_parameter_arn, key = null }
+      })
       environment = merge(local.db_env, {
         # Fargate sets HOSTNAME to the task's own host name, overriding the image's 0.0.0.0,
         # and Next.js listens on HOSTNAME: without this it binds only to the task's network
         # address, so the container health check (127.0.0.1) fails and ECS keeps replacing it
         HOSTNAME         = "0.0.0.0"
-        TRUST_PROXY_HOPS = "1" # the load balancer
+        TRUST_PROXY_HOPS = "2" # CloudFront, then the load balancer
         S3_BUCKET        = var.media_bucket.name
+        S3_PUBLIC_URL    = var.media_public_url
         LOG_LEVEL        = "info"
       })
     }
@@ -161,7 +165,10 @@ resource "aws_ecs_task_definition" "this" {
     stopTimeout = 30
 
     environment = [for k, v in each.value.environment : { name = k, value = v }]
-    secrets     = [for k, s in each.value.secrets : { name = k, valueFrom = "${s.arn}:${s.key}::" }]
+    secrets = [for k, s in each.value.secrets : {
+      name      = k
+      valueFrom = s.key == null ? s.arn : "${s.arn}:${s.key}::"
+    }]
 
     logConfiguration = {
       logDriver = "awslogs"

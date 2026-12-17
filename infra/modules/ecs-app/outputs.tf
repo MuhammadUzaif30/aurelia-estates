@@ -1,6 +1,11 @@
-output "site_url" {
-  description = "The staging site (HTTP, reachable only from the allowed addresses)."
-  value       = "http://${aws_lb.this.dns_name}"
+output "alb_arn" {
+  description = "For CloudFront's VPC origin."
+  value       = aws_lb.this.arn
+}
+
+output "alb_dns_name" {
+  description = "The internal load balancer's name (CloudFront's origin domain)."
+  value       = aws_lb.this.dns_name
 }
 
 output "cluster_name" {
