@@ -67,7 +67,7 @@ export function PropertyDetail({
           {p.tagline && <p className="mt-3 font-display text-2xl text-subtle italic">{p.tagline}</p>}
         </div>
         <div className="flex items-center gap-4">
-          <p className="tabular-nums text-3xl text-brand">{price}</p>
+          <p className="tabular-nums text-3xl whitespace-nowrap text-brand">{price}</p>
           {!preview && <FavoriteButton slug={p.slug} title={p.title} className="border border-border" />}
         </div>
       </header>
