@@ -357,7 +357,7 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
         - **VPC** `10.20.0.0/16` over 2 AZs, with public subnets (ALB, NAT), private app subnets and private database subnets.
         - **One NAT gateway** (cost over availability) and a free S3 gateway endpoint. No interface endpoints: each costs about $10 a month per AZ.
         - **ECR:** `aurelia-app` and `aurelia-tools`, with immutable tags, scan on push, and a lifecycle that keeps the last 20 images.
-        - **Media bucket:** private, KMS-encrypted, CORS limited to the site origin for presigned POSTs. Objects tagged `upload=pending` expire after 1 day.
+        - **Media bucket:** private, encrypted with S3's own keys (SSE-S3: the photos are public through the CDN, so KMS would add cost for nothing), CORS limited to the site origin for presigned POSTs. Objects tagged `upload=pending` expire after 1 day.
     - **8b: RDS.** PostgreSQL 16 on `db.t4g.micro`, 20 GB gp3, KMS-encrypted, in private subnets only, reachable only from the app's security group.
         - 7-day backups; Multi-AZ as a toggle (off in staging).
         - A final snapshot on destroy, and `infra-up` can restore from the latest one.
@@ -383,6 +383,9 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
         - **Site distribution:** origin is the ALB. `/_next/static/*` is cached for a year; everything else is uncached, so pages stay dynamic.
         - **Separate media distribution:** origin is the media bucket through Origin Access Control. `S3_PUBLIC_URL` is its `*.cloudfront.net` URL, which already matches `images.remotePatterns` and the runtime CSP. It has to be separate because media keys like `agents/…` would clash with site routes on one distribution.
         - **WAF:** AWS managed rules (common, known bad inputs, IP reputation), a per-IP rate limit, a tighter limit on POSTs (sign-in, enquiries), and a block on `/api/health/db`.
+        - **No domain (owner, 2026-12-18):** both distributions use their `*.cloudfront.net` address and CloudFront's own certificate. A custom domain (ACM in `us-east-1`, Route 53 alias) is an optional variable, off by default. Staging's site stays limited to the owner's address, through WAF.
+        - **Built so far (PR 4a, persistent stack):** the media distribution (Origin Access Control; finalized objects only; `Origin` in the cache key for the 360° viewer; 7-day edge caching), `S3_PUBLIC_URL` in SSM, and the SES sender identity from sensitive `TF_VAR`s. The bucket's CORS rule moves to the ephemeral stack.
+        - **Next (PR 4b, ephemeral stack):** the site distribution with a CloudFront VPC origin to an internal load balancer, the WAF (managed rules, then allow only the owner's address), the session's media CORS (`GET`, `HEAD`, `POST`), https `SITE_URL`, `TRUST_PROXY_HOPS=2`, `SES_FROM`, `ENQUIRY_NOTIFY_EMAIL` and `ses:SendEmail`.
     - **8e: observability and the security baseline**
         - **Logs:** JSON logs in CloudWatch, kept 14 days.
         - **Dashboard:** requests, p95 latency, 5xx, CPU and memory, database connections.
@@ -405,7 +408,7 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
 
 ### Owner decisions (2026-12-17)
 1. **Alert email:** decided. It's kept out of the repo (public) and passed as `TF_VAR_alert_email` from a git-ignored `terraform.tfvars`.
-2. **Domain:** undecided. The plan assumes one (Route 53, ACM, SES domain identity), and the decision is due before phase 8's fourth PR (CloudFront and WAF). Without one, that PR uses the `*.cloudfront.net` URL, and SES stays in the sandbox.
+2. **Domain:** none (decided 2026-12-18). Phase 8 PR 4 uses the `*.cloudfront.net` addresses, and SES stays in the sandbox with verified email addresses. A custom domain stays an optional variable, off by default.
 3. **App tasks:** 1 in staging. 2 in prod, only for demos, with a short `cacheLife` on public data. The shared-cache alternative (a `cacheHandlers` backend on ElastiCache) is documented in the README, not built.
 4. **CPU architecture:** x86/amd64 Fargate tasks; the existing single-arch image works as is.
 5. **The existing `My Monthly Cost Budget` ($20) stays.** Terraform doesn't manage it.

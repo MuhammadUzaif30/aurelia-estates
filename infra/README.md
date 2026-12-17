@@ -6,10 +6,10 @@ All stacks run in account `525954222038`, region `ap-southeast-2`. Each stack re
 | --- | --- | --- | --- |
 | `bootstrap/` | `bootstrap/…` | state bucket and key, GitHub OIDC roles, budget and anomaly alerts | always on; the owner applies it |
 | `envs/shared/` | `shared/…` | ECR: `aurelia-app` and `aurelia-tools`, shared by every environment (build once, promote) | always on |
-| `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and the app's secrets | always on |
+| `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and its CloudFront distribution, the app's secrets, the SES sender | always on |
 | `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind a load balancer; later CloudFront | up only for work or demos |
 
-Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `postgres`, `app-secrets` and `ecs-app`.
+Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `cdn-certificate`, `postgres`, `app-secrets` and `ecs-app`.
 
 ## Applying
 
@@ -76,12 +76,37 @@ python3 infra/scripts/set-admin-bootstrap-secret.py
 - The `admin:bootstrap` task still applies the full password rules.
 - After the first sign-in, change the password under **Account**.
 
+## Media and email (staging)
+
+Both live in `envs/staging/persistent`, so they don't change between sessions.
+
+**Media** is served by its own CloudFront distribution (`modules/media-cdn`) at a `*.cloudfront.net` address, with CloudFront's own HTTPS certificate.
+- **The bucket stays private.** The bucket policy lets only this distribution read it (Origin Access Control), and only finalized objects: an upload still tagged `upload=pending` can't be read publicly.
+- **The address is stored in SSM** at `/aurelia/staging/media-public-url`, where the ephemeral stack reads it for `S3_PUBLIC_URL`. The database stores full media URLs, so this address must never change.
+- **Caching:** objects are cached at the edge for 7 days, with no `Cache-Control` on the objects themselves. `Origin` is part of the cache key, so the 360° viewer always gets a copy with its CORS headers.
+- **The bucket's CORS rule** belongs to the ephemeral stack, because it names that session's site address.
+
+**Email** goes through SES in Sydney, which starts in the SES sandbox: it sends only to verified addresses.
+- **Two sensitive variables, with no default:** `ses_from` (the sender) and `enquiry_notify_email` (where new-enquiry alerts go). They may be the same address, and then there's one identity. Never commit them; they show as `(sensitive value)` in plans.
+- **Set them in your shell without saving them to its history:**
+
+  ```sh
+  read -rp "SES address: " TF_VAR_ses_from && export TF_VAR_ses_from TF_VAR_enquiry_notify_email="$TF_VAR_ses_from"
+  ```
+
+- **After the apply, AWS emails each address a verification link.** Click it before the app can send.
+- **CI plans** read the addresses from the deployed identities (by their `Project` and `Role` tags) and mask them in the log; see `scripts/ci-ses-vars.sh`.
+
+**A custom domain is optional and off by default.** Set `media_domain` and `route53_zone_id` (a Route 53 zone you own), and the stack adds an ACM certificate in `us-east-1`, validates it in that zone, and points the domain at the distribution. A domain that isn't `*.cloudfront.net` also has to be added to `images.remotePatterns` in `next.config.ts`.
+
+**A new account may be refused by CloudFront** with "Your account must be verified before you can add new CloudFront resources". Open a case with AWS Support (Account and billing, free on the Basic plan) asking them to enable CloudFront for the account, then run the same plan and apply again once they have. Anything already created stays; the next apply only adds what's missing.
+
 ## Staging sessions
 
 The ephemeral stack holds the network, the database and the app. Until CloudFront arrives (phase 8 PR 4), the site is plain **HTTP**, and the load balancer accepts connections from **one address only**: yours.
 
 - **HTTP has one effect:** admin sign-in doesn't work. The session cookie is `Secure`, and browsers won't store a `Secure` cookie over plain HTTP. The public pages work.
-- **Email (SES)** also waits for the domain, so enquiries record "email failed" until then.
+- **Email (SES)** reaches the app with phase 8 PR 4's second part, so enquiries record "email failed" until then.
 
 **Bring it up**
 
@@ -153,10 +178,12 @@ Each destroy gets its own snapshot name, so a repeated or retried destroy never 
 | Load balancer public IPv4 addresses (2) | $0.01 an hour | $0.005 per address-hour |
 | CloudWatch Logs (app) | cents | kept 14 days |
 | Final snapshot after each destroy | about $0.095 per GB-month of data | a few cents for staging's data; delete old ones |
+| Media CloudFront distribution (persistent) | nothing while idle | the free tier covers 1 TB and 10 million requests a month |
+| SES identities, SSM parameter (persistent) | free | sending costs $0.10 per 1,000 emails |
 
 **The database:** about **$0.03 an hour** while up ($21 a month if left on 24/7). Performance Insights (7 days) and the 7-day automated backups are within the free allowance.
 
-**The whole ephemeral stack:** about **$0.16 an hour**, roughly $0.065 for the NAT gateway, $0.03 for the database, $0.03 for the app and $0.035 for the load balancer, or about $115 a month if never destroyed. A two-hour session costs about 35 cents.
+**The whole ephemeral stack:** about **$0.16 an hour**, roughly $0.065 for the NAT gateway, $0.03 for the database, $0.03 for the app and $0.035 for the load balancer, or about $115 a month if never destroyed. A two-hour session costs about 35 to 50 cents. The first session (1.8 hours) cost about 45 to 50 cents: pulling the images through the NAT gateway was about a third of it.
 
 ## Rules
 
