@@ -8,8 +8,9 @@ resource "aws_db_subnet_group" "this" {
 }
 
 resource "aws_security_group" "db" {
-  name        = "${var.name}-db"
-  description = "PostgreSQL: only from the app's security groups"
+  name = "${var.name}-db"
+  # EC2 refuses some characters in descriptions (an apostrophe, for one); keep to a-z, 0-9 and . _-:/()#,@[]+=&;{}!$*
+  description = "PostgreSQL: only from the app and one-off task security groups"
   vpc_id      = var.vpc_id
   tags        = { Name = "${var.name}-db" }
 }
@@ -34,6 +35,9 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # AWS records it as pending-reboot; matching that avoids a change on every plan. A new
+    # instance starts with it anyway.
+    apply_method = "pending-reboot"
   }
 
   # Log statements slower than 1 s, plus connections, to the 14-day log group
