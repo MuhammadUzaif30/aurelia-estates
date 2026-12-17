@@ -281,8 +281,17 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Wording:** the Settings alert-address hint, the 360° photo hint, and upload hints that mention resizing and location removal.
 - **LocalStack:** the trial licence ends on 14 January 2027. Hobby (free) is non-commercial and lacks SES v2 (which the app uses) and persistence. Left as is; Moto is to be tested after group D (see the README).
 
+### Group C: listing form and type rules (done)
+- **One table of fields per type** (`TYPE_FIELDS` in `src/lib/listing-schema.ts`). Plots have only a plot size; apartments and penthouses no plot; commercial no bedrooms ("Washrooms"). The form hides (but keeps) fields a type doesn't use and the schema clears them on save; cards, the detail page, the floor plan (homes only) and the Bedrooms filter all read the same table.
+- **Status follows purpose** (`STATUSES_FOR`): a sale can be Sold, a rental Rented; the schema refuses the other, and switching purpose maps one to the other.
+- **Size sort:** "Largest plot" (marla; no plot last, by covered area) and "Largest covered area" (sq ft; empty plots last, by plot size); a type filter offers only the one that fits; old `?sort=size` links mean covered area. Rent has its own monthly price steps.
+- **Form:** "Required" and "Needed to publish" in words; rooms start blank; a back link; the first save goes to the photos; unsaved edits ask before leaving; "Make cover" and upload progress on photos; removing the 360° photo asks first.
+- **Publish checklist** on drafts, live as you type; a missing agent is only advice. Drafts have an admin-only, noindex preview (`/admin/listings/{id}/preview`) rendering the shared `PropertyDetail`. A featured draft says it shows once live.
+- **Map location:** one field for coordinates or a Google Maps link (`src/lib/map-location.ts`), with a click-and-drag pin on the free OpenFreeMap tiles; it still submits latitude and longitude. City is a dropdown that keeps any stored value.
+- **Amenities** as checkboxes: common ones, the listing's own, all others in use, and custom ones; still a comma-separated field.
+- **Old web addresses redirect** (migration `slug_redirects`, additive: a `SlugRedirect` table). Renaming a live listing stores the old slug against the listing; the proxy returns a 308 to its current address, so chains never form. Only while the listing is live: a draft's old addresses are 404s. A listing that takes an old slug wins. The dev database was backed up before the migration.
+
 ### Next
-- **Group C (listing form and type rules):** one table of which fields each property type uses, floor plan only for homes, status follows purpose, size sort (rule to be agreed), required markers, web-address redirects (migration), flow, publish checklist, map location, amenities.
 - **Group D (features):** enquiry CRM (migration), dashboard "needs attention", listings search.
 
 ## Next up: phases 7 and 8 on AWS

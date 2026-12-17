@@ -72,13 +72,22 @@ for (const theme of THEMES) {
          VALUES ($1, 'Accessibility Check', $2, '0300 1234567', 'Scan fixture', 'FAILED', 'Throttling', now())`,
         [failed, `${failed}@example.com`],
       );
+      // A draft copy: the publish checklist, map location picker and amenities, and its preview
+      const draft = `ce2ea11y${uid()}`;
+      await db.query(
+        `INSERT INTO "Property" (id, slug, title, description, "priceCents", purpose, type, status, address, area, city, latitude, longitude, "areaSqft", amenities, featured, published, "updatedAt")
+         SELECT $1, $2, 'Accessibility draft', description, "priceCents", purpose, type, status, address, area, city, latitude, longitude, "areaSqft", amenities, true, false, now() FROM "Property" WHERE id = $3`,
+        [draft, `a11y-draft-${uid()}`, listingId],
+      );
       try {
         await signInAsAdmin(page);
-        for (const path of ["/admin", "/admin/listings", `/admin/listings/${listingId}`, "/admin/enquiries", "/admin/agents", "/admin/settings"]) {
+        const paths = ["/admin", "/admin/listings", `/admin/listings/${listingId}`, `/admin/listings/${draft}`, `/admin/listings/${draft}/preview`];
+        for (const path of [...paths, "/admin/enquiries", "/admin/agents", "/admin/settings"]) {
           await page.goto(path);
           await expectNoViolations(page, `${theme} ${path}`);
         }
       } finally {
+        await db.query(`DELETE FROM "Property" WHERE id = $1`, [draft]);
         await db.query(`DELETE FROM "Enquiry" WHERE id = $1`, [failed]);
       }
     });
