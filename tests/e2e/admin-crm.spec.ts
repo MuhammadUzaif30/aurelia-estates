@@ -7,6 +7,8 @@ const pktToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karach
 
 test("an enquiry is assigned and given a follow-up; repeats are linked, never merged", async ({ page }) => {
   const tag = uid();
+  // Numbers no other test uses, so only this test's rows count as the same person
+  const n = String(Date.now()).slice(-7);
   const [a, b, c] = ["a", "b", "c"].map((x) => `ce2ecrm${x}${tag}`.slice(0, 25));
   const insert = (id: string, name: string, email: string, phone: string, ageMinutes: number) =>
     db.query(
@@ -15,17 +17,17 @@ test("an enquiry is assigned and given a follow-up; repeats are linked, never me
       [id, name, email, phone, ageMinutes],
     );
   // The same person twice (email case and phone format differ), and a stranger with the same name
-  await insert(a, `Crm Buyer ${tag}`, `crm.${tag}@example.com`, "0300 1234567", 1);
-  await insert(b, `Crm Buyer ${tag}`, `CRM.${tag}@Example.com`, "+92 300-1234567", 60 * 24 * 3);
-  await insert(c, `Crm Buyer ${tag}`, `other.${tag}@example.com`, "0333 7654321", 5);
+  await insert(a, `Crm Buyer ${tag}`, `crm.${tag}@example.com`, `0312 ${n}`, 1);
+  await insert(b, `Crm Buyer ${tag}`, `CRM.${tag}@Example.com`, `+92 312-${n}`, 60 * 24 * 3);
+  await insert(c, `Crm Buyer ${tag}`, `other.${tag}@example.com`, `0345 ${n}`, 5);
   const agent = (await db.query(`SELECT id, name FROM "Agent" ORDER BY position LIMIT 1`)).rows[0];
 
   try {
     await signInAsAdmin(page);
     await page.goto(`/admin/enquiries?id=${a}`);
     const panel = page.getByRole("article");
-    await expect(panel.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:03001234567");
-    await expect(panel.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/923001234567");
+    await expect(panel.getByRole("link", { name: "Call" })).toHaveAttribute("href", `tel:0312${n}`);
+    await expect(panel.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", `https://wa.me/92312${n}`);
     await expect(panel.getByRole("link", { name: "Email" })).toHaveAttribute("href", /^mailto:/);
 
     const related = panel.getByRole("region", { name: /Other enquiries from this person \(1\)/ });
@@ -57,7 +59,7 @@ test("an enquiry is assigned and given a follow-up; repeats are linked, never me
     await expect(panel.getByRole("region", { name: /Other enquiries from this person \(1\)/ })).toBeVisible();
     const { rows } = await db.query(`SELECT id, email, phone FROM "Enquiry" WHERE id = ANY($1) ORDER BY id`, [[a, b, c]]);
     expect(rows).toHaveLength(3);
-    expect(rows.find((r) => r.id === b)).toMatchObject({ email: `CRM.${tag}@Example.com`, phone: "+92 300-1234567" });
+    expect(rows.find((r) => r.id === b)).toMatchObject({ email: `CRM.${tag}@Example.com`, phone: `+92 312-${n}` });
 
     // Clearing the follow-up removes it
     await page.goto(`/admin/enquiries?id=${a}`);
@@ -81,7 +83,7 @@ test("the dashboard lists due follow-ups and day-old new leads, and badges every
   const insert = (id: string, name: string, status: string, followUp: string | null, ageHours = 1) =>
     db.query(
       `INSERT INTO "Enquiry" (id, name, email, phone, message, status, "emailStatus", "followUpAt", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, '0300 1112223', 'Dashboard check', $4, 'SENT', $5, now() - make_interval(hours => $6), now())`,
+       VALUES ($1, $2, $3, '0399 0000001', 'Dashboard check', $4, 'SENT', $5, now() - make_interval(hours => $6), now())`,
       [id, name, `${id}@example.com`, status, followUp, ageHours],
     );
   await insert(due, `Due Today ${tag}`, "CONTACTED", day(0));
