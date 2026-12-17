@@ -2,7 +2,7 @@
 // files and, through CloudFront, the firewall. Read-only: GET requests only.
 //
 //   tsx scripts/smoke.ts                                      # SITE_URL, through CloudFront
-//   tsx scripts/smoke.ts --target http://host:8080 --direct   # the load balancer itself
+//   tsx scripts/smoke.ts --target http://host:8080 --direct   # its test listener
 //
 // Runs as a one-off ECS task (infra/scripts/ecs-run.sh smoke), because staging's firewall
 // lets in only the owner's address and the VPC's own.
@@ -88,9 +88,12 @@ export async function smoke(base: string, options: Options = {}): Promise<string
     expectStatus(res, 307, 302);
     if (!res.headers.get("location")?.includes("/admin/login")) throw new Error("doesn't lead to the sign-in page");
   });
-  // Hidden by the firewall in front of CloudFront, and by the load balancer behind it
-  await check("database check is hidden", async () => expectStatus(await get("/api/health/db"), direct ? 404 : 403));
-  if (!direct) {
+  // Open on the load balancer's test listener, which only the one-off tasks can reach; the
+  // firewall hides it from everyone else
+  if (direct) {
+    await check("database connection", async () => expectStatus(await get("/api/health/db"), 200));
+  } else {
+    await check("database check is hidden", async () => expectStatus(await get("/api/health/db"), 403));
     await check("firewall blocks an attack pattern", async () =>
       expectStatus(await get("/?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E"), 403),
     );

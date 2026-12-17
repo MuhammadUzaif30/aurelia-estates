@@ -4,7 +4,7 @@
 
 resource "aws_security_group" "alb" {
   name        = "${var.name}-alb"
-  description = "Load balancer: HTTP from CloudFront only"
+  description = "Load balancer: HTTP from CloudFront, and the smoke test"
   vpc_id      = var.vpc_id
   tags        = { Name = "${var.name}-alb" }
 }
@@ -18,6 +18,24 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   from_port         = 80
   to_port           = 80
   description       = "HTTP from CloudFront (VPC origin)"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_test" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.tools.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+  description                  = "Test listener, from the smoke test"
+}
+
+resource "aws_vpc_security_group_egress_rule" "tools_to_alb_test" {
+  security_group_id            = aws_security_group.tools.id
+  referenced_security_group_id = aws_security_group.alb.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+  description                  = "Smoke test to the test listener"
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
@@ -44,9 +62,12 @@ resource "aws_lb" "this" {
   enable_deletion_protection = false
 }
 
+# Blue/green: two target groups. One serves visitors, the other receives the next version;
+# ECS swaps them at each deploy (ecs.tf), so either can be the live one.
 resource "aws_lb_target_group" "app" {
   #checkov:skip=CKV_AWS_378:The load balancer to task hop stays inside the VPC, between two security groups that admit only each other
-  name                 = "${var.name}-app"
+  for_each             = toset(["blue", "green"])
+  name                 = "${var.name}-${each.key}"
   vpc_id               = var.vpc_id
   target_type          = "ip"
   protocol             = "HTTP"
@@ -63,22 +84,62 @@ resource "aws_lb_target_group" "app" {
   }
 }
 
+# 80 is the site (from CloudFront). 8080 is the test listener: at a deploy it reaches the
+# new version before any visitor does, and only the one-off tasks can connect to it.
 resource "aws_lb_listener" "http" {
-  #checkov:skip=CKV_AWS_2:Internal listener for CloudFront's VPC origin only; visitors get HTTPS at CloudFront
+  #checkov:skip=CKV_AWS_2:Internal listeners for CloudFront's VPC origin and the smoke test; visitors get HTTPS at CloudFront
   #checkov:skip=CKV_AWS_103:No TLS on this internal hop (see CKV_AWS_2)
+  for_each          = { production = 80, test = 8080 }
   load_balancer_arn = aws_lb.this.arn
-  port              = 80
+  port              = each.value
   protocol          = "HTTP"
 
+  # ECS can only switch a rule, not a default action, so the rule below takes every request
   default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      status_code  = "503"
+      message_body = "Unavailable"
+    }
   }
 }
 
-# The database health check is for deploy gates inside the VPC, never the internet
+resource "aws_lb_listener_rule" "app" {
+  for_each     = aws_lb_listener.http
+  listener_arn = each.value.arn
+  priority     = 100
+
+  condition {
+    path_pattern {
+      values = ["/*"]
+    }
+  }
+
+  action {
+    type = "forward"
+    forward {
+      target_group {
+        arn    = aws_lb_target_group.app["blue"].arn
+        weight = 1
+      }
+      target_group {
+        arn    = aws_lb_target_group.app["green"].arn
+        weight = 0
+      }
+    }
+  }
+
+  # From here on ECS owns the weights
+  lifecycle {
+    ignore_changes = [action]
+  }
+}
+
+# The database health check is for deploy gates inside the VPC, never the internet. The test
+# listener has no such rule: the smoke test uses it there.
 resource "aws_lb_listener_rule" "hide_db_health" {
-  listener_arn = aws_lb_listener.http.arn
+  listener_arn = aws_lb_listener.http["production"].arn
   priority     = 10
 
   condition {
@@ -117,7 +178,7 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
 resource "aws_security_group" "tools" {
   #checkov:skip=CKV2_AWS_5:Attached when a one-off task runs (infra/scripts/ecs-run.sh passes it to run-task)
   name        = "${var.name}-tools"
-  description = "One-off tasks (db-setup, migrate, admin-bootstrap): no inbound"
+  description = "One-off tasks (db-setup, migrate, admin-bootstrap, smoke): no inbound"
   vpc_id      = var.vpc_id
   tags        = { Name = "${var.name}-tools" }
 }

@@ -7,6 +7,7 @@
 #   infra/scripts/ecs-run.sh admin-bootstrap       the first admin, from the admin-bootstrap secret
 #   infra/scripts/ecs-run.sh admin-bootstrap --reset   a new password for that admin
 #   infra/scripts/ecs-run.sh smoke                 checks the running site through CloudFront
+#   infra/scripts/ecs-run.sh smoke --test-listener     the next version, during a deploy
 #
 # Uses your AWS session (aws login) and the ephemeral stack's outputs, so run it after the
 # stack is applied. Tasks run in the private app subnets with the tools security group.
@@ -18,9 +19,10 @@ task="${1:-}"
 shift || true
 
 case "$task" in
-  db-setup | migrate | smoke) [[ $# -eq 0 ]] || { echo "$task takes no options" >&2; exit 2; } ;;
+  db-setup | migrate) [[ $# -eq 0 ]] || { echo "$task takes no options" >&2; exit 2; } ;;
   admin-bootstrap) [[ $# -eq 0 || "$*" == "--reset" ]] || { echo "admin-bootstrap takes only --reset" >&2; exit 2; } ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  smoke) [[ $# -eq 0 || "$*" == "--test-listener" ]] || { echo "smoke takes only --test-listener" >&2; exit 2; } ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
 
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
@@ -37,6 +39,9 @@ args=(--region "$REGION" --cluster "$cluster" --task-definition "$family" --laun
   --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$security_group],assignPublicIp=DISABLED}")
 if [[ "${1:-}" == "--reset" ]]; then
   args+=(--overrides '{"containerOverrides":[{"name":"admin-bootstrap","command":["tsx","scripts/admin-bootstrap.ts","--reset"]}]}')
+elif [[ "${1:-}" == "--test-listener" ]]; then
+  test_url=$(json "d['test_url']['value']" <<<"$outputs")
+  args+=(--overrides "{\"containerOverrides\":[{\"name\":\"smoke\",\"command\":[\"tsx\",\"scripts/smoke.ts\",\"--target\",\"$test_url\",\"--direct\"]}]}")
 fi
 
 result=$(aws ecs run-task "${args[@]}" --output json)

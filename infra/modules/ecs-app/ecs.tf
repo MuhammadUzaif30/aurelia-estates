@@ -203,10 +203,14 @@ resource "aws_ecs_service" "app" {
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
 
-  # A deployment whose tasks never turn healthy is rolled back to the last good one
-  deployment_circuit_breaker {
-    enable   = true
-    rollback = true
+  # Blue/green: the new version starts beside the old one and gets visitors only once it's
+  # ready. .github/workflows/deploy-staging.yml passes its own settings with each deploy (a
+  # pause for the smoke test, bake time, alarms); these are for the first start, when there
+  # is nothing to compare with. No circuit breaker: AWS documents it for rolling deploys
+  # only, and the pipeline has its own time limits.
+  deployment_configuration {
+    strategy             = "BLUE_GREEN"
+    bake_time_in_minutes = 0
   }
 
   network_configuration {
@@ -216,13 +220,30 @@ resource "aws_ecs_service" "app" {
   }
 
   load_balancer {
-    target_group_arn = aws_lb_target_group.app.arn
+    target_group_arn = aws_lb_target_group.app["blue"].arn
     container_name   = "app"
     container_port   = 3000
+
+    advanced_configuration {
+      alternate_target_group_arn = aws_lb_target_group.app["green"].arn
+      production_listener_rule   = aws_lb_listener_rule.app["production"].arn
+      test_listener_rule         = aws_lb_listener_rule.app["test"].arn
+      role_arn                   = aws_iam_role.load_balancer.arn
+    }
   }
 
   # Apply returns once the service is stable (or fails), so a bad image shows up at once
   wait_for_steady_state = true
 
-  depends_on = [aws_lb_listener.http, aws_iam_role_policy.execution]
+  # The pipeline decides which version runs and how it's rolled out. Without this, the next
+  # apply would undo a deploy.
+  lifecycle {
+    ignore_changes = [task_definition, load_balancer, deployment_configuration, alarms]
+  }
+
+  depends_on = [
+    aws_lb_listener_rule.app,
+    aws_iam_role_policy.execution,
+    aws_iam_role_policy_attachment.load_balancer, # kept until the service is gone, too
+  ]
 }
