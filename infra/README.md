@@ -25,7 +25,7 @@ Apply in this order: `shared`, then `staging/persistent`, then `staging/ephemera
 
 The ephemeral stack is brought up and down per session; see **Staging sessions** below. The always-on stacks keep their data.
 
-In CI, every PR that touches `infra/` runs fmt, validate, tflint and checkov, then a plan of each environment stack with the read-only `aurelia-gha-plan` role. CI applies nothing yet. Applying from CI arrives with the `infra-up` / `infra-down` workflows (phase 9), through `aurelia-gha-apply`, whose permissions are added in `bootstrap/` first.
+In CI, every PR that touches `infra/` runs fmt, validate, tflint and checkov, then a plan of each environment stack with the read-only `aurelia-gha-plan` role. Only `staging/ephemeral` is ever applied from CI, by the `staging-up` and `staging-down` workflows with the `aurelia-gha-staging` role, behind a plan check. The other stacks are applied by the owner.
 
 ## Images
 
@@ -139,7 +139,7 @@ The ephemeral stack holds the network, the database, the app and the site's fron
 - **Email:** the app gets `SES_FROM` and `ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM SecureString parameters, so the addresses never appear in a task definition or a plan. Its role may send only from the `SES_FROM` address (`ses:FromAddress`; SES ignores resource tags when sending). In the SES sandbox, the visitor's auto-reply reaches only verified addresses; the app logs that and carries on.
 - **CloudFront takes time:** the VPC origin and the distribution add about 15 minutes to bringing the stack up, and about as much to taking it down.
 
-**Bring it up**
+**Bring it up** with `gh workflow run staging-up.yml --ref main`. From your own machine:
 
 ```sh
 # Your current public address. Set it per session; it's never written to the repository.
@@ -177,13 +177,14 @@ terraform -chdir=infra/envs/staging/ephemeral output site_url
 | `db-setup` | `aurelia-tools` | the RDS master | master, app and migrator logins |
 | `migrate` | `aurelia-tools` | `aurelia_migrator` (owns the schema) | the migrator login |
 | `admin-bootstrap` | `aurelia-tools` | `aurelia_app` | app secrets, its login, the admin credentials |
+| `smoke` | `aurelia-tools` | none | none |
 
 - **Execution roles:** each task has its own, which can read only that task's secrets; the RDS master password only ever reaches `db-setup`.
 - **Containers:** all run as uid 1000 with a read-only root filesystem and no Linux capabilities. They write only to task volumes the images declare.
 - **No shell access:** ECS Exec is off, so nobody can open a shell in a task.
-- **No public addresses:** tasks and the load balancer run in the private subnets. `/api/health/db` is blocked by the WAF, and answers 404 at the load balancer too.
+- **No public addresses:** tasks and the load balancer run in the private subnets. `/api/health/db` is blocked by the WAF, and answers 404 at the load balancer too. Only the test listener (port 8080, reachable by the one-off tasks alone) serves it.
 
-**Take it down**
+**Take it down** with `gh workflow run staging-down.yml --ref main -f confirm=down`. From your own machine:
 
 ```sh
 infra/scripts/staging-down.sh   # with the same TF_VARs as the apply, the SES addresses included

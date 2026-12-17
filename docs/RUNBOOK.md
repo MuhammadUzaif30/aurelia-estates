@@ -4,6 +4,52 @@ What to do when the owner says **"up"** or **"down"**. The background, the costs
 
 Only `infra/envs/staging/ephemeral` goes up and down. Never apply or destroy `bootstrap`, `envs/shared` or `envs/staging/persistent` as part of this.
 
+"Up", "down" and deploys run on GitHub. Doing them from your own machine still works, and is the way out when a workflow can't.
+
+## The short version
+
+| To | Run |
+| --- | --- |
+| Bring staging up from the newest snapshot | `gh workflow run staging-up.yml --ref main` |
+| Let in a new IP address while it's up | the same again, after updating the secret (below) |
+| Deploy the newest `main` to a running staging | nothing: it happens after every build. By hand: `gh workflow run deploy-staging.yml --ref main` |
+| Go back to an older version | `gh workflow run deploy-staging.yml --ref main -f image_tag=<full commit>` |
+| Take staging down, keeping a snapshot | `gh workflow run staging-down.yml --ref main -f confirm=down` |
+| Keep a session past 4 hours | `gh variable set STAGING_KEEP_UNTIL --body 2026-12-31T18:00:00Z` (at most 24 hours ahead) |
+
+Follow a run with `gh run watch`. Its summary has the site address, the dashboard and the snapshot.
+
+**Your IP address** is a masked secret. Update it without printing it:
+
+```sh
+printf '%s/32' "$(curl -fsS https://checkip.amazonaws.com)" | gh secret set STAGING_ALLOWED_CIDR --env staging
+```
+
+For one run only, "Staging up" also takes it as the `allowed_ip` input, which it masks.
+
+## What the workflows do by themselves
+
+- **Plan check** (`infra/scripts/plan-gate.mjs`): "up" may only create, with the database from the chosen snapshot. On a running staging it may only change the WAF's address list. "Down" may only destroy, and exactly what Terraform's state holds. Anything else stops before AWS is touched.
+- **Guard** (`staging-guard.yml`, every hour): takes staging down, with a snapshot, after 4 hours or once the month's usage reaches $15. The extension doesn't lift the $15. "Staging up" refuses to start while the guard is off; GitHub turns scheduled workflows off after 60 days without activity (`gh workflow enable staging-guard.yml`).
+- **Backup timers** inside AWS, 6 hours after the start, in case the guard never ran: the app goes to zero tasks and the database stops. Nothing is deleted, and the NAT gateway keeps costing. **AWS starts a stopped database again after 7 days,** so still run "down".
+- **Migrations:** "up" runs any that are newer than the snapshot; the snapshot itself is the way back. A deploy takes a snapshot first (`aurelia-staging-premigrate-…`).
+
+## When something goes wrong
+
+| What happened | What to do |
+| --- | --- |
+| "Up" failed partway | Staging is half up and costs money. Run "down", then try again |
+| "Down" failed | The alert inbox gets an email. Run it again; if it fails twice, use the local routine below |
+| "Error acquiring the state lock" | Make sure no run is active, then `terraform -chdir=infra/envs/staging/ephemeral force-unlock <ID>` |
+| A deploy failed its smoke test or an alarm went off | Nothing: it rolled back, and the old version is serving. The log says which check failed |
+| **A migration failed** | Nothing was deployed, and the old version is still serving. The run names the snapshot from just before. Fix it with a new migration; restoring that snapshot loses what was written since, so that's the owner's call |
+| The plan check stopped a run | Read the names it lists. Don't work around it |
+| The guard says a NAT gateway runs but the state is empty | Something was left behind. Find it with `infra/scripts/staging-verify-down.sh` |
+
+Settings that live in Terraform (environment variables, CPU, alarms) don't change with a deploy. They reach staging at the next "up".
+
+# From your own machine
+
 ## Rules for both
 
 - **"Up" and "down" start the routine; they don't approve a plan.** Show a short summary of each plan and wait for the owner's OK before applying it. The owner can pre-approve with conditions; then go on only while every condition holds.
@@ -63,7 +109,7 @@ PLANS=$(mktemp -d)
 terraform -chdir=infra/envs/staging/ephemeral show -no-color "$PLANS/up.tfplan" | grep -E '^  # |^Plan:|snapshot_identifier'
 ```
 
-**Expected:** only creates, 0 to change, 0 to destroy (86 to add as of 2026-12-17), and `snapshot_identifier` on the database is the snapshot you picked. Tell the owner the count, the snapshot, the image commit and the hourly cost, then wait for the OK.
+**Expected:** only creates, 0 to change, 0 to destroy (102 to add as of 2026-12-17), and `snapshot_identifier` on the database is the snapshot you picked. Tell the owner the count, the snapshot, the image commit and the hourly cost, then wait for the OK.
 
 ### 4. Apply
 
@@ -99,7 +145,7 @@ aws ecs describe-services --cluster aurelia-staging --services app --query 'serv
 aws logs filter-log-events --log-group-name /ecs/aurelia-staging --filter-pattern '"error"' --query 'events[].message' --output text
 ```
 
-Give the owner the site address (it's new every session), the dashboard's address (`terraform output -raw dashboard_url`), the snapshot it came from and the hourly cost. Staging stays up until they say "down".
+Give the owner the site address (it's new every session), the dashboard's address (`terraform output -raw dashboard_url`), the snapshot it came from and the hourly cost. The guard takes staging down 4 hours after it started.
 
 **Still to prove, in the first session after 2026-12-17** (remove this list once done):
 
@@ -110,7 +156,7 @@ Give the owner the site address (it's new every session), the dashboard's addres
 
 ### While it's up
 
-- **The owner suddenly gets 403 everywhere:** their IP address has probably changed. Plan again with the same values; only the WAF's address set should change.
+- **The owner suddenly gets 403 everywhere:** their IP address has probably changed. Update the secret and run "Staging up" again; only the WAF's address list changes.
 - **Email:** SES is in its sandbox, so the visitor's automatic reply arrives only if the enquiry uses the verified address.
 - **A policy that looks right may still fail.** The IAM simulator trusts the context you give it. Prove email with a real enquiry and `mail.alert_sent` / `mail.autoreply_sent` in the logs.
 
