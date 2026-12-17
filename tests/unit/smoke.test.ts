@@ -44,10 +44,13 @@ describe("smoke test", () => {
     expect(asked.every((r) => r.method === "GET")).toBe(true);
     expect(asked.map((r) => r.path)).toContain("/properties/sea-view-villa");
   });
-  it("behind the load balancer, expects its 404 and skips the firewall", async () => {
-    const { failed, asked } = await run({ "/api/health/db": { status: 404 } }, true);
+  it("on the test listener, checks the database and skips the firewall", async () => {
+    const { failed, asked } = await run({ "/api/health/db": { status: 200 } }, true);
     expect(failed).toEqual([]);
     expect(asked.some((r) => r.path.includes("script"))).toBe(false);
+  });
+  it("on the test listener, reports a version that can't reach its database", async () => {
+    expect((await run({ "/api/health/db": { status: 503 } }, true)).failed).toEqual(["database connection"]);
   });
   it("accepts an empty database", async () => {
     expect((await run({ "/properties": { body: "No listings" } })).failed).toEqual([]);

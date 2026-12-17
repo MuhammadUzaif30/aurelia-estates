@@ -69,3 +69,8 @@ output "image_tag" {
   description = "The commit this session's stack was brought up with; a repeated \"up\" uses it again."
   value       = var.image_tag
 }
+
+output "test_url" {
+  description = "The load balancer's test listener: the next version during a deploy (one-off tasks only)."
+  value       = module.app.test_url
+}

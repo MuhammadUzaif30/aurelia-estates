@@ -132,3 +132,26 @@ resource "aws_iam_role_policy" "app_email" {
     }]
   })
 }
+
+# ── ECS itself, to move traffic between the two target groups ─────────────────────────
+data "aws_iam_policy_document" "ecs_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["ecs.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "load_balancer" {
+  name                 = "${var.name}-ecs-load-balancer"
+  description          = "ECS blue/green deploys: switch the listener rules, register tasks"
+  assume_role_policy   = data.aws_iam_policy_document.ecs_trust.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+resource "aws_iam_role_policy_attachment" "load_balancer" {
+  role       = aws_iam_role.load_balancer.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonECSInfrastructureRolePolicyForLoadBalancers"
+}

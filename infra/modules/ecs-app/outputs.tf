@@ -34,8 +34,14 @@ output "alb_arn_suffix" {
   value = aws_lb.this.arn_suffix
 }
 
-output "target_group_arn_suffix" {
-  value = aws_lb_target_group.app.arn_suffix
+output "target_group_arn_suffixes" {
+  description = "Both target groups, by colour; either can be the live one."
+  value       = { for k, g in aws_lb_target_group.app : k => g.arn_suffix }
+}
+
+output "test_url" {
+  description = "The test listener; only the one-off tasks can reach it."
+  value       = "http://${aws_lb.this.dns_name}:8080"
 }
 
 output "service_name" {

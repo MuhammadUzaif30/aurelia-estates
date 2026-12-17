@@ -18,9 +18,9 @@ variable "alb_arn_suffix" {
   type        = string
 }
 
-variable "target_group_arn_suffix" {
-  description = "The app's target group, as CloudWatch names it."
-  type        = string
+variable "target_group_arn_suffixes" {
+  description = "The app's target groups (blue, green), as CloudWatch names them."
+  type        = map(string)
 }
 
 variable "cluster_name" {

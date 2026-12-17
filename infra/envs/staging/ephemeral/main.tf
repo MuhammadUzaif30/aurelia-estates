@@ -203,18 +203,18 @@ data "aws_sns_topic" "alerts" {
 }
 
 module "monitoring" {
-  source                  = "../../../modules/monitoring"
-  name                    = "aurelia-staging"
-  region                  = var.region
-  alert_topic_arn         = data.aws_sns_topic.alerts.arn
-  alb_arn_suffix          = module.app.alb_arn_suffix
-  target_group_arn_suffix = module.app.target_group_arn_suffix
-  cluster_name            = module.app.cluster_name
-  service_name            = module.app.service_name
-  log_group_name          = module.app.log_group_name
-  db_instance_identifier  = module.postgres.identifier
-  web_acl_name            = module.site_cdn.web_acl_name
-  distribution_id         = module.site_cdn.distribution_id
+  source                    = "../../../modules/monitoring"
+  name                      = "aurelia-staging"
+  region                    = var.region
+  alert_topic_arn           = data.aws_sns_topic.alerts.arn
+  alb_arn_suffix            = module.app.alb_arn_suffix
+  target_group_arn_suffixes = module.app.target_group_arn_suffixes
+  cluster_name              = module.app.cluster_name
+  service_name              = module.app.service_name
+  log_group_name            = module.app.log_group_name
+  db_instance_identifier    = module.postgres.identifier
+  web_acl_name              = module.site_cdn.web_acl_name
+  distribution_id           = module.site_cdn.distribution_id
 }
 
 # ── In case the teardown guard never runs: scale down after 6 hours, delete nothing ───
