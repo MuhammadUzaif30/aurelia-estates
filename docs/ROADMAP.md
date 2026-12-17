@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-17 (phase 6 done; admin review done, awaiting review; phases 7 and 8 under way in ap-southeast-2)_
+_Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e next)_
 
 ## Status at a glance
 
@@ -20,8 +20,8 @@ _Last updated: 2026-12-17 (phase 6 done; admin review done, awaiting review; pha
 | 5 | Admin panel, enquiries, S3 uploads, SES | ✅ Done: 5a–5e merged (PRs #6, #7, #8, #10, #11) |
 | 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
 | — | Admin review (from a screenshot review of the admin) | ✅ Groups A–D done; PR from `phase-7/admin-review-integrated` (see [ADMIN-REVIEW.md](ADMIN-REVIEW.md)) |
-| 7 | Terraform bootstrap | 🟦 Planned (see "Next up"), region ap-southeast-2 |
-| 8 | Terraform modules (AWS infrastructure) | 🟦 Planned (see "Next up") |
+| 7 | Terraform bootstrap | ✅ Done, region ap-southeast-2 |
+| 8 | Terraform modules (AWS infrastructure) | 🟦 8a–8d built and tested on staging; 8e (monitoring and security) to do |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
 | 10 | Stretch: EKS, Helm, ArgoCD, Prometheus/Grafana | ⬜ Optional |
 | 11 | README: architecture, costs, screenshots | ⬜ To do |
@@ -386,8 +386,9 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
         - **No domain (owner, 2026-12-18):** both distributions use their `*.cloudfront.net` address and CloudFront's own certificate. A custom domain (ACM in `us-east-1`, Route 53 alias) is an optional variable, off by default. Staging's site stays limited to the owner's address, through WAF.
         - **Built so far (PR 4a, persistent stack):** the media distribution (Origin Access Control; finalized objects only; `Origin` in the cache key for the 360° viewer; 7-day edge caching), `S3_PUBLIC_URL` in SSM, and the SES sender identity from sensitive `TF_VAR`s. The bucket's CORS rule moves to the ephemeral stack.
         - **PR 4a applied (2026-12-18):** the media distribution is deployed and the SES sender identity is verified.
-        - **PR 4b (ephemeral stack):** the site distribution with a CloudFront VPC origin to an internal load balancer (its security group admits only CloudFront's origin-facing prefix list), the WAF (IP reputation, common and known-bad-inputs rules, the `/api/health/db` block, rate limits, then only the owner's address), the session's media CORS (`GET`, `HEAD`, `POST`), https `SITE_URL`, `S3_PUBLIC_URL`, `TRUST_PROXY_HOPS=2`, and `SES_FROM`/`ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM. `ses:SendEmail` is limited to identities tagged `Project=aurelia`.
-        - **To verify in the next session:** uploads and the 360° viewer through the media distribution, an enquiry email arriving (this also proves the tag-based SES permission), admin sign-in over HTTPS, and per-address rate limits seeing the real visitor.
+        - **PR 4b (ephemeral stack):** the site distribution with a CloudFront VPC origin to an internal load balancer (its security group admits only CloudFront's origin-facing prefix list), the WAF (IP reputation, common and known-bad-inputs rules, the `/api/health/db` block, rate limits, then only the owner's address), the session's media CORS (`GET`, `HEAD`, `POST`), https `SITE_URL`, `S3_PUBLIC_URL`, `TRUST_PROXY_HOPS=2`, and `SES_FROM`/`ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM. `ses:SendEmail` is limited to the sender address (`ses:FromAddress`, PR #39): the first version used a tag condition, which SES doesn't support for sending, so every email was refused.
+        - **Verified in session 2 (2026-12-17):** admin sign-in over HTTPS, photo and 360° uploads served through the media distribution, publishing, an enquiry's alert (and its retry) and automatic reply, and the WAF refusing other addresses. Not tested: the per-address rate limits.
+        - **Sessions** follow [RUNBOOK.md](RUNBOOK.md); "up" restores the newest final snapshot.
     - **8e: observability and the security baseline**
         - **Logs:** JSON logs in CloudWatch, kept 14 days.
         - **Dashboard:** requests, p95 latency, 5xx, CPU and memory, database connections.
