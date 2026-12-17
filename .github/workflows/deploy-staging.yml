@@ -1,0 +1,66 @@
+name: Deploy staging
+
+# Deploys the newest images from main to staging, blue/green, whenever Images has pushed
+# some and staging is up (see infra/scripts/deploy-staging.sh). When staging is down there
+# is nothing to do and the run is green. By hand, a commit can be chosen, also an older one.
+on:
+  workflow_run:
+    workflows: [Images]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Commit to deploy (empty for the newest)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Blue/green deploy
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: staging
+    concurrency:
+      group: staging
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_PAGER: ""
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0 # which migrations are new, and which commit is older
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_STAGING_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-deploy-staging-${{ github.run_id }}
+          role-duration-seconds: 7200
+
+      - name: Email addresses (masked)
+        run: infra/scripts/ci-ses-vars.sh
+
+      - name: Deploy
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          # Terraform only for its outputs (names of the cluster, subnets and task families)
+          terraform -chdir=infra/envs/staging/ephemeral init -input=false -lockfile=readonly -no-color >/dev/null
+          infra/scripts/deploy-staging.sh
