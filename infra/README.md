@@ -27,6 +27,28 @@ To tear the network down after a session, run `terraform -chdir=infra/envs/stagi
 
 In CI, every PR that touches `infra/` runs fmt, validate, tflint and checkov, then a plan of each environment stack with the read-only `aurelia-gha-plan` role. CI applies nothing yet. Applying from CI arrives with the `infra-up` / `infra-down` workflows (phase 9), through `aurelia-gha-apply`, whose permissions are added in `bootstrap/` first.
 
+## Images
+
+`.github/workflows/images.yml` builds the `runner` image (into `aurelia-app`) and the `tools` image (into `aurelia-tools`) after CI passes on `main`.
+- **Tags:** the full commit SHA. Tags are immutable, so a SHA that's already pushed is skipped.
+- **Who pushes:** the `aurelia-gha-apply` role. Its ECR permissions (`bootstrap/ecr_push.tf`) cover only pushing to those two repositories and reading back their images and scan results. It can't pull, delete or change repository settings.
+- **Scan on push:** the workflow waits for each scan to finish, then writes the findings by severity and the compressed image sizes into the run's summary.
+- **Manual run:** `gh workflow run images.yml --ref main`.
+
+To push by hand with your own `aws login` session (for example before the workflow exists on `main`):
+
+```sh
+SHA=$(git rev-parse HEAD)   # a clean checkout of the commit you want
+REG=525954222038.dkr.ecr.ap-southeast-2.amazonaws.com
+aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin "$REG"
+for t in runner:aurelia-app tools:aurelia-tools; do
+  docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+    --target "${t%%:*}" -t "$REG/${t##*:}:$SHA" --push .
+done
+aws ecr describe-image-scan-findings --region ap-southeast-2 --repository-name aurelia-app --image-id imageTag="$SHA" \
+  --query 'imageScanFindings.findingSeverityCounts'
+```
+
 ## Costs (rough, Sydney)
 
 | Item | While up | Notes |
