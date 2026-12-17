@@ -5,7 +5,8 @@ import { saveListing, type ListingFormState } from "@/app/admin/actions/listings
 import { controlProps, Field, Fieldset, primaryButton, secondaryButton } from "@/components/admin/fields";
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
-import { PROPERTY_TYPES, slugify, STATUS_LABEL, STATUSES_FOR, typeFields, type ListingField } from "@/lib/listing-schema";
+import { Check, Circle, TriangleAlert } from "lucide-react";
+import { publishChecklist, PROPERTY_TYPES, slugify, STATUS_LABEL, STATUSES_FOR, typeFields, type ListingField } from "@/lib/listing-schema";
 
 export type ListingFormValues = Record<Exclude<ListingField, "featured">, string> & {
   id: string;
@@ -70,6 +71,10 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
   const dirty = editedAt !== null && (editedAt === state || !saved);
   useUnsavedGuard(dirty && !pending);
 
+  // What the publish checklist reads; refreshed from the form on every edit
+  const [facts, setFacts] = useState(() => checklistFacts(v as unknown as Record<string, string>, v.imageCount));
+  const [featured, setFeatured] = useState(v.featured);
+
   const fe = state.fieldErrors ?? {};
   // Fields the type doesn't use stay mounted but hidden and disabled: not submitted, and
   // switching the type back restores what was typed
@@ -82,8 +87,14 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
     <form
       noValidate
       className="space-y-10"
-      onInput={() => setEditedAt(state)}
-      onChange={() => setEditedAt(state)}
+      onInput={(e) => {
+        setEditedAt(state);
+        setFacts(checklistFacts(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, v.imageCount));
+      }}
+      onChange={(e) => {
+        setEditedAt(state);
+        setFacts(checklistFacts(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, v.imageCount));
+      }}
       // Submitted via a transition rather than the action prop, so a failed save
       // doesn't reset the fields the admin just typed
       onSubmit={(e) => {
@@ -177,8 +188,16 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
           </select>
         </Field>
         <label className="flex items-center gap-3 sm:col-span-2">
-          <input type="checkbox" name="featured" defaultChecked={v.featured} className="size-4 accent-[var(--brand)]" />
+          <input
+            type="checkbox"
+            name="featured"
+            defaultChecked={v.featured}
+            onChange={(e) => setFeatured(e.target.checked)}
+            className="size-4 accent-[var(--brand)]"
+          />
           <span className="field-label">Feature on the home page</span>
+          {/* Drafts are never public, featured or not */}
+          {featured && !v.published && <span className="text-sm text-subtle">Shown there once the listing is live.</span>}
         </label>
       </Fieldset>
 
@@ -288,6 +307,8 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
         </p>
       </Fieldset>
 
+      {!v.published && <PublishChecklist facts={facts} />}
+
       <div
         data-save-bar
         className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-3 border-t border-contrast/10 bg-canvas px-5 py-4 md:mx-0 md:px-0"
@@ -340,4 +361,51 @@ function previewPrice(raw: string, purpose: string): string | null {
   const digits = raw.replace(/[,\s]/g, "");
   if (!/^\d{1,13}$/.test(digits) || digits === "0") return null;
   return formatPrice(BigInt(digits) * 100n, "PKR", purpose === "RENT" ? "RENT" : "SALE");
+}
+
+/** The checklist's inputs, from saved values or the live form. Photos come from the server. */
+function checklistFacts(f: Record<string, string>, imageCount = Number(f.imageCount) || 0) {
+  const num = (x: string | undefined) => (x && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
+  const digits = (f.pricePkr ?? "").replace(/[^\d]/g, "");
+  return {
+    imageCount,
+    priceCents: digits ? BigInt(digits) * 100n : 0n,
+    address: f.address ?? "",
+    area: f.area ?? "",
+    city: f.city ?? "",
+    latitude: num(f.latitude),
+    longitude: num(f.longitude),
+    agentId: f.agentId || null,
+  };
+}
+
+function PublishChecklist({ facts }: { facts: ReturnType<typeof checklistFacts> }) {
+  const items = publishChecklist(facts);
+  const missing = items.filter((i) => i.level === "needed" && !i.ok).length;
+  return (
+    <section aria-labelledby="checklist-heading" className="border-t border-contrast/10 pt-6">
+      <h2 id="checklist-heading" className="font-display text-2xl">
+        Before publishing
+      </h2>
+      <p className="mt-1 text-sm text-subtle" aria-live="polite">
+        {missing === 0 ? "Ready to publish." : `${missing} still needed.`}
+      </p>
+      <ul className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-testid="publish-checklist">
+        {items.map((i) => (
+          <li key={i.label} className="flex items-center gap-2">
+            {i.ok ? (
+              <Check className="size-4 shrink-0 text-brand" aria-hidden />
+            ) : i.level === "needed" ? (
+              <Circle className="size-4 shrink-0 text-subtle" aria-hidden />
+            ) : (
+              <TriangleAlert className="size-4 shrink-0 text-subtle" aria-hidden />
+            )}
+            <span className={i.ok ? "text-subtle" : undefined}>{i.label}</span>
+            {/* The state in words, not only the icon */}
+            <span className="ml-auto text-xs text-subtle">{i.ok ? "Done" : i.level === "needed" ? "Needed" : "Optional"}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }

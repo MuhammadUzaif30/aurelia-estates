@@ -208,8 +208,36 @@ export function publishProblems(p: {
   if (!p.address.trim()) problems.push("Add the street address");
   if (!p.area.trim()) problems.push("Add the sector or society");
   if (!p.city.trim()) problems.push("Add the city");
-  const hasCoords =
-    p.latitude != null && p.longitude != null && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !(p.latitude === 0 && p.longitude === 0);
-  if (!hasCoords) problems.push("Set the map location (latitude and longitude)");
+  if (!hasMapLocation(p.latitude, p.longitude)) problems.push("Set the map location (latitude and longitude)");
   return problems;
+}
+
+/** A real map position: both numbers, and not 0,0 (how a draft without one is stored). */
+export function hasMapLocation(latitude: number | null | undefined, longitude: number | null | undefined): boolean {
+  return (
+    latitude != null && longitude != null && Number.isFinite(latitude) && Number.isFinite(longitude) && !(latitude === 0 && longitude === 0)
+  );
+}
+
+export type ChecklistItem = {
+  label: string;
+  ok: boolean;
+  /** "needed" blocks publishing (the same rules as publishProblems); "advice" only warns */
+  level: "needed" | "advice";
+};
+
+/**
+ * The publish checklist shown beside the Publish button. The needed items are exactly
+ * publishProblems; a missing agent is advice only and never blocks publishing.
+ */
+export function publishChecklist(p: Parameters<typeof publishProblems>[0] & { agentId: string | null | undefined }): ChecklistItem[] {
+  return [
+    { label: "A cover photo", ok: p.imageCount > 0, level: "needed" },
+    { label: "Price", ok: p.priceCents > 0n, level: "needed" },
+    { label: "Street address", ok: Boolean(p.address.trim()), level: "needed" },
+    { label: "Sector or society", ok: Boolean(p.area.trim()), level: "needed" },
+    { label: "City", ok: Boolean(p.city.trim()), level: "needed" },
+    { label: "Map location", ok: hasMapLocation(p.latitude, p.longitude), level: "needed" },
+    { label: "An agent (recommended)", ok: Boolean(p.agentId), level: "advice" },
+  ];
 }
