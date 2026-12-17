@@ -12,10 +12,10 @@ variable "db_subnet_ids" {
   type        = list(string)
 }
 
-variable "allowed_security_group_ids" {
-  description = "Security groups (the app tasks') that may connect on 5432. Empty: nothing can connect yet."
-  type        = list(string)
-  default     = []
+variable "allowed_security_groups" {
+  description = "Security groups that may connect on 5432, by a fixed name (the names must be known at plan time, the IDs needn't be)."
+  type        = map(string)
+  default     = {}
 }
 
 variable "engine_version" {
@@ -75,4 +75,19 @@ variable "restore_from_snapshot" {
 variable "log_retention_days" {
   type    = number
   default = 14
+}
+
+variable "final_snapshot_suffix" {
+  description = <<-EOT
+    Names the final snapshot taken when the instance is deleted: <name>-final-<suffix>.
+    Set only by the destroy procedure (infra/scripts/staging-down.sh), to the UTC time of
+    that destroy. Null: deleting the instance fails safely instead of skipping the snapshot.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.final_snapshot_suffix == null || can(regex("^[0-9]{8}-[0-9]{6}$", var.final_snapshot_suffix))
+    error_message = "Use the UTC time as YYYYMMDD-hhmmss (date -u +%Y%m%d-%H%M%S)."
+  }
 }

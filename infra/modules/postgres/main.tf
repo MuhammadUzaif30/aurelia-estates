@@ -15,13 +15,13 @@ resource "aws_security_group" "db" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "from_app" {
-  for_each                     = toset(var.allowed_security_group_ids)
+  for_each                     = var.allowed_security_groups
   security_group_id            = aws_security_group.db.id
   referenced_security_group_id = each.value
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
-  description                  = "PostgreSQL from the app"
+  description                  = "PostgreSQL from ${each.key}"
 }
 # No egress rules: the database never starts connections
 
@@ -107,10 +107,11 @@ resource "aws_db_instance" "this" {
   delete_automated_backups = true
   deletion_protection      = var.deletion_protection
 
-  # Every destroy keeps a final snapshot, named by when the instance was created, so
-  # each up/down cycle gets its own and the next one can restore from it
+  # Every destroy keeps a final snapshot, named by the time of that destroy (see
+  # final_snapshot_suffix), so repeated destroys never collide. Without a suffix the
+  # destroy stops at this instance with an error and deletes nothing here.
   skip_final_snapshot       = false
-  final_snapshot_identifier = "${var.name}-final-${formatdate("YYYYMMDD-hhmm", timestamp())}"
+  final_snapshot_identifier = var.final_snapshot_suffix == null ? null : "${var.name}-final-${var.final_snapshot_suffix}"
 
   performance_insights_enabled          = true
   performance_insights_retention_period = 7 # the free tier
@@ -119,7 +120,8 @@ resource "aws_db_instance" "this" {
   apply_immediately               = true
 
   lifecycle {
-    ignore_changes = [final_snapshot_identifier, snapshot_identifier]
+    # The snapshot it was restored from matters only at creation
+    ignore_changes = [snapshot_identifier]
   }
 
   depends_on = [aws_cloudwatch_log_group.postgresql, aws_cloudwatch_log_group.upgrade]
