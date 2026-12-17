@@ -5,6 +5,7 @@ import { STALE_PENDING_MS } from "@/lib/mail-templates";
 import { publishProblems } from "@/lib/listing-schema";
 import { prisma } from "@/lib/prisma";
 import { emailKey, endOfKarachiDay, phoneKey } from "@/lib/crm";
+import { listingsWhere, type ListingsQuery } from "@/lib/admin-listings-query";
 
 // Admin reads: uncached on purpose (admins must see their own writes, drafts included).
 // Callers must have passed requireAdmin() first.
@@ -90,8 +91,9 @@ export async function getLiveListingsMissingDetails() {
   return rows.map((p) => ({ id: p.id, title: p.title, problems: publishProblems({ ...p, imageCount: p._count.images }) }));
 }
 
-export async function getAdminListings() {
+export async function getAdminListings(query: ListingsQuery = { q: "" }) {
   return prisma.property.findMany({
+    where: listingsWhere(query) as Prisma.PropertyWhereInput,
     orderBy: [{ published: "asc" }, { updatedAt: "desc" }],
     select: {
       id: true,
@@ -106,9 +108,15 @@ export async function getAdminListings() {
       featured: true,
       published: true,
       updatedAt: true,
+      type: true,
+      images: { orderBy: { position: "asc" }, take: 1, select: { url: true } },
       _count: { select: { images: true } },
     },
   });
+}
+
+export async function countAdminListings() {
+  return prisma.property.count();
 }
 
 export async function getListingForEdit(id: string) {
