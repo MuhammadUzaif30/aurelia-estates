@@ -126,7 +126,11 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
           label="Web address"
           name="slug"
           error={fe.slug}
-          hint={`/properties/${(slugTouched ? slug : slugify(title)) || "…"}`}
+          hint={
+            v.published && v.slug && (slugTouched ? slug : slugify(title)) !== v.slug
+              ? `/properties/${(slugTouched ? slug : slugify(title)) || "…"}. Old links to /properties/${v.slug} will redirect here.`
+              : `/properties/${(slugTouched ? slug : slugify(title)) || "…"}`
+          }
           className="sm:col-span-2"
         >
           <input

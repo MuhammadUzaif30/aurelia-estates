@@ -97,3 +97,24 @@ describe("checkSlug", () => {
     }
   });
 });
+
+describe("old addresses (slug redirects)", () => {
+  it("answers a redirect to the current slug, cached like a hit", async () => {
+    let now = 0;
+    const cache = new PresenceCache({ now: () => now, hitTtlMs: 60_000, missTtlMs: 10_000 });
+    let calls = 0;
+    const lookup = async () => {
+      calls++;
+      return { redirectTo: "new-name" };
+    };
+    expect(await checkSlug("property", "old-name", lookup, { cache })).toEqual({ redirectTo: "new-name" });
+    now = 30_000; // past the miss TTL, within the hit TTL
+    expect(await checkSlug("property", "old-name", lookup, { cache })).toEqual({ redirectTo: "new-name" });
+    expect(calls).toBe(1);
+  });
+
+  it("an old address of a draft is missing (the lookup answers false)", async () => {
+    const cache = new PresenceCache();
+    expect(await checkSlug("property", "old-name", async () => false, { cache })).toBe("missing");
+  });
+});
