@@ -116,3 +116,41 @@ describe("production delivery checks", () => {
     expect(() => parseEnv({ ...PROD, APP_ENV: "prod" })).toThrow(/APP_ENV/);
   });
 });
+
+describe("a staging task on AWS (DB_* settings, APP_ENV=staging)", () => {
+  // What phase 8c's task definition provides: no DATABASE_URL, no AWS_ENDPOINT_URL
+  const task = {
+    NODE_ENV: "production",
+    APP_ENV: "staging",
+    DB_HOST: "aurelia-staging.abc123.ap-southeast-2.rds.amazonaws.com",
+    DB_NAME: "aurelia",
+    DB_USER: "aurelia_app",
+    DB_PASSWORD: "generated-by-terraform",
+    DB_TLS_CA: "/app/certs/rds-ca-bundle.pem",
+    SESSION_SECRET: "s".repeat(32),
+    IP_HASH_SALT: "h".repeat(16),
+    TRUST_PROXY_HOPS: "1",
+  };
+
+  it("refuses to start without a real site address and sender", () => {
+    expect(() => parseEnv(task)).toThrow(/SITE_URL[\s\S]*SES_FROM/);
+    expect(() => parseEnv({ ...task, SITE_URL: "https://d111111abcdef8.cloudfront.net", SES_FROM: "Aurelia <no-reply@aurelia.local>" })).toThrow(
+      /SES_FROM/,
+    );
+  });
+
+  it("starts with the CloudFront URL and a verified sender, strictly checked", () => {
+    const env = parseEnv({
+      ...task,
+      SITE_URL: "https://d111111abcdef8.cloudfront.net",
+      SES_FROM: "Aurelia Estates <owner@gmail.com>",
+      ENQUIRY_NOTIFY_EMAIL: "owner@gmail.com",
+    });
+    expect(env).toMatchObject({ STRICT_DELIVERY: true, LOCAL_STACK: false, AWS_REGION: "ap-southeast-2" });
+    expect(new URL(env.DATABASE_URL).searchParams.get("sslmode")).toBe("verify-full");
+  });
+
+  it("APP_ENV=local is refused on AWS (no LocalStack endpoint)", () => {
+    expect(() => parseEnv({ ...task, APP_ENV: "local" })).toThrow(/APP_ENV/);
+  });
+});
