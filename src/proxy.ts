@@ -73,6 +73,12 @@ async function detailGate(request: NextRequest, kind: SlugKind, rawSlug: string)
   const presence = await checkSlug(kind, slug, lookupSlug, {
     onError: (e) => log.warn("proxy.slug_lookup_failed", { kind, error: e instanceof Error ? e.message : String(e) }),
   });
+  if (typeof presence === "object") {
+    // An old address of a live listing: permanent, method-preserving redirect to the current one
+    const url = request.nextUrl.clone();
+    url.pathname = `/properties/${encodeURIComponent(presence.redirectTo)}`;
+    return NextResponse.redirect(url, 308);
+  }
   if (presence !== "missing") return NextResponse.next();
 
   const url = request.nextUrl.clone();
