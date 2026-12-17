@@ -65,7 +65,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.0",
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
@@ -75,7 +75,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "prisma": "^7.10.1",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
