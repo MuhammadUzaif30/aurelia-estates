@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { saveListing, type ListingFormState } from "@/app/admin/actions/listings";
 import { controlProps, Field, Fieldset, primaryButton, secondaryButton } from "@/components/admin/fields";
+import { AmenityPicker } from "@/components/admin/amenity-picker";
 import { LocationPicker } from "@/components/admin/location-picker";
 import { useUnsavedGuard } from "@/components/admin/use-unsaved-guard";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
@@ -16,7 +17,7 @@ export type ListingFormValues = Record<Exclude<ListingField, "featured">, string
   imageCount: number;
 };
 
-type Options = { agents: { id: string; name: string }[]; areas: string[] };
+type Options = { agents: { id: string; name: string }[]; areas: string[]; amenities: string[] };
 
 const EMPTY: Omit<ListingFormValues, "id"> = {
   title: "",
@@ -272,9 +273,7 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
         <Field label="Parking spaces" name="parking" error={fe.parking} className={off(tf.parking)}>
           <input {...controlProps("parking", fe.parking)} defaultValue={v.parking} inputMode="numeric" disabled={!tf.parking} />
         </Field>
-        <Field label="Amenities" name="amenities" error={fe.amenities} hint="Separate with commas" className="sm:col-span-2">
-          <input {...controlProps("amenities", fe.amenities)} defaultValue={v.amenities} />
-        </Field>
+        <AmenityPicker defaultValue={v.amenities} used={options.amenities} error={fe.amenities} />
       </Fieldset>
 
       <Fieldset legend="Location">
