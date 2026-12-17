@@ -227,3 +227,14 @@ test("a plot has no rooms: in the form, on its page and in search", async ({ pag
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
 });
+
+test("the status choices follow sale or rent", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/admin/listings/new");
+  const status = page.getByLabel("Status");
+  await expect(status.locator("option")).toHaveText(["Available", "Under offer", "Sold"]);
+  await status.selectOption("SOLD");
+  await page.getByLabel("For").selectOption("RENT");
+  await expect(status.locator("option")).toHaveText(["Available", "Under offer", "Rented"]);
+  await expect(status).toHaveValue("RENTED");
+});

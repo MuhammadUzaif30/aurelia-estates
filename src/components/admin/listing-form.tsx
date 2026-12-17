@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { saveListing, type ListingFormState } from "@/app/admin/actions/listings";
 import { controlProps, Field, Fieldset, primaryButton, secondaryButton } from "@/components/admin/fields";
 import { formatArea, formatLand, formatLandSqft, formatPrice, propertyTypeLabel } from "@/lib/format";
-import { PROPERTY_TYPES, slugify, typeFields, type ListingField } from "@/lib/listing-schema";
+import { PROPERTY_TYPES, slugify, STATUS_LABEL, STATUSES_FOR, typeFields, type ListingField } from "@/lib/listing-schema";
 
 export type ListingFormValues = Record<Exclude<ListingField, "featured">, string> & {
   id: string;
@@ -53,6 +53,7 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
   // Live previews; the inputs themselves stay uncontrolled
   const [type, setType] = useState(v.type);
   const [purpose, setPurpose] = useState(v.purpose);
+  const [status, setStatus] = useState(v.status);
   const [price, setPrice] = useState(v.pricePkr);
   const [land, setLand] = useState({ kanal: v.kanal, marla: v.marla });
   const [area, setArea] = useState(v.areaSqft);
@@ -128,17 +129,30 @@ export function ListingForm({ options, values }: { options: Options; values?: Li
           </select>
         </Field>
         <Field label="For" name="purpose" error={fe.purpose}>
-          <select {...controlProps("purpose", fe.purpose)} defaultValue={v.purpose} onChange={(e) => setPurpose(e.target.value)}>
+          <select
+            {...controlProps("purpose", fe.purpose)}
+            defaultValue={v.purpose}
+            onChange={(e) => {
+              const next = e.target.value as keyof typeof STATUSES_FOR;
+              setPurpose(next);
+              // Sold ↔ Rented carries over; anything else that no longer fits becomes Available
+              setStatus((s) =>
+                STATUSES_FOR[next].includes(s as never) ? s : s === "SOLD" || s === "RENTED" ? (next === "RENT" ? "RENTED" : "SOLD") : "AVAILABLE",
+              );
+            }}
+          >
             <option value="SALE">Sale</option>
             <option value="RENT">Rent</option>
           </select>
         </Field>
         <Field label="Status" name="status" error={fe.status}>
-          <select {...controlProps("status", fe.status)} defaultValue={v.status}>
-            <option value="AVAILABLE">Available</option>
-            <option value="UNDER_OFFER">Under offer</option>
-            <option value="SOLD">Sold</option>
-            <option value="RENTED">Rented</option>
+          <select {...controlProps("status", fe.status)} value={status} onChange={(e) => setStatus(e.target.value)}>
+            {/* A stored status that doesn't fit (older data) stays visible until it's changed */}
+            {[...new Set([...(STATUSES_FOR[purpose as keyof typeof STATUSES_FOR] ?? STATUSES_FOR.SALE), status])].map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABEL[s as keyof typeof STATUS_LABEL] ?? s}
+              </option>
+            ))}
           </select>
         </Field>
         <Field label="Agent" name="agentId" error={fe.agentId}>
