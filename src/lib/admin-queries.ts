@@ -16,21 +16,45 @@ export function alertProblemWhere(now: Date): Prisma.EnquiryWhereInput {
   };
 }
 
+/** A NEW lead older than this needs attention */
+export const STALE_NEW_MS = 24 * 60 * 60 * 1000;
+
 export async function getDashboard(now: Date) {
-  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems, emailSetting] = await Promise.all([
-    prisma.property.count({ where: { published: true } }),
-    prisma.property.count({ where: { published: false } }),
-    prisma.enquiry.count({ where: { status: "NEW" } }),
-    prisma.enquiry.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 5,
-      select: { id: true, name: true, status: true, createdAt: true, property: { select: { title: true } } },
-    }),
-    getLiveListingsMissingDetails(),
-    prisma.enquiry.count({ where: alertProblemWhere(now) }),
-    prisma.setting.findUnique({ where: { key: "email" }, select: { value: true } }),
-  ]);
-  return { published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems, siteEmail: emailSetting?.value ?? null };
+  const [published, drafts, newEnquiries, recentEnquiries, liveIncomplete, alertProblems, emailSetting, staleNew, followUps, followUpCount] =
+    await Promise.all([
+      prisma.property.count({ where: { published: true } }),
+      prisma.property.count({ where: { published: false } }),
+      prisma.enquiry.count({ where: { status: "NEW" } }),
+      prisma.enquiry.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { id: true, name: true, status: true, createdAt: true, property: { select: { title: true } } },
+      }),
+      getLiveListingsMissingDetails(),
+      prisma.enquiry.count({ where: alertProblemWhere(now) }),
+      prisma.setting.findUnique({ where: { key: "email" }, select: { value: true } }),
+      // New leads nobody has answered for a day
+      prisma.enquiry.count({ where: { status: "NEW", createdAt: { lt: new Date(now.getTime() - STALE_NEW_MS) } } }),
+      prisma.enquiry.findMany({
+        where: followUpDueWhere(now),
+        orderBy: [{ followUpAt: "asc" }, { id: "asc" }],
+        take: 5,
+        select: { id: true, name: true, followUpAt: true, assignedAgent: { select: { name: true } } },
+      }),
+      prisma.enquiry.count({ where: followUpDueWhere(now) }),
+    ]);
+  return {
+    published,
+    drafts,
+    newEnquiries,
+    recentEnquiries,
+    liveIncomplete,
+    alertProblems,
+    siteEmail: emailSetting?.value ?? null,
+    staleNew,
+    followUps,
+    followUpCount,
+  };
 }
 
 /**
