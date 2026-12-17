@@ -369,3 +369,32 @@ test("the map location takes a Google Maps link and keeps the last good position
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
 });
+
+test("amenities are checkboxes; a listing's own values are kept and custom ones can be added", async ({ page }) => {
+  await signInAsAdmin(page);
+  const { id } = await createDraft(page, `E2E Amenities ${uid()}`);
+  try {
+    // An unusual stored value must survive an untouched save
+    await db.query(`UPDATE "Property" SET amenities = $2 WHERE id = $1`, [id, ["Lawn", "Koi pond e2e"]]);
+    await page.goto(`/admin/listings/${id}`);
+    const group = page.getByRole("group", { name: "Amenities" });
+    await expect(group.getByLabel("Lawn")).toBeChecked();
+    await expect(group.getByLabel("Koi pond e2e")).toBeChecked();
+    await expect(group.getByLabel("Gym")).not.toBeChecked();
+
+    await group.getByLabel("Gym").check();
+    await group.getByLabel("Lawn").uncheck();
+    // Enter adds the custom amenity and doesn't submit the form
+    await group.getByLabel("Add your own amenity").fill("Tennis court, gym");
+    await group.getByLabel("Add your own amenity").press("Enter");
+    await expect(group.getByLabel("Tennis court")).toBeChecked();
+    await expect(page.getByText("Changes saved.")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    const { rows } = await db.query(`SELECT amenities FROM "Property" WHERE id = $1`, [id]);
+    expect(rows[0].amenities).toEqual(["Koi pond e2e", "Gym", "Tennis court"]);
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});

@@ -104,11 +104,16 @@ export async function getListingPreview(id: string) {
 }
 
 export async function getListingFormOptions() {
-  const [agents, areas] = await Promise.all([
+  const [agents, areas, amenityRows] = await Promise.all([
     prisma.agent.findMany({ orderBy: { position: "asc" }, select: { id: true, name: true } }),
     prisma.property.findMany({ distinct: ["area"], select: { area: true }, orderBy: { area: "asc" } }),
+    prisma.property.findMany({ select: { amenities: true } }),
   ]);
-  return { agents, areas: areas.map((a) => a.area).filter(Boolean) };
+  // Every amenity already used anywhere, offered as a choice (drafts included)
+  const amenities = [...new Set(amenityRows.flatMap((r) => r.amenities).map((a) => a.trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  return { agents, areas: areas.map((a) => a.area).filter(Boolean), amenities };
 }
 
 export async function getInbox(query: InboxQuery, now: Date) {
