@@ -55,3 +55,12 @@ output "log_group_name" {
 output "tools_security_group_id" {
   value = module.app.tools_security_group_id
 }
+
+output "dashboard_url" {
+  description = "The CloudWatch dashboard (needs an AWS console sign-in)."
+  value       = module.monitoring.dashboard_url
+}
+
+output "alarm_names" {
+  value = module.monitoring.alarm_names
+}
