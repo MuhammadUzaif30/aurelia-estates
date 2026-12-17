@@ -19,8 +19,10 @@ Read these first, in every session:
 
 When the owner says "up" or "down", follow **[docs/RUNBOOK.md](docs/RUNBOOK.md)** step by step.
 
+- Both run on GitHub: `gh workflow run staging-up.yml --ref main` and `gh workflow run staging-down.yml --ref main -f confirm=down`. Their plan check stands in for the owner's review. Start one only when the owner asks.
 - **Up** restores the newest `aurelia-staging-final-*` snapshot by default. A fresh, empty database only when the owner asks for one.
-- **Down** always goes through `infra/scripts/staging-down.sh`.
-- Show each plan and get the owner's OK before applying it, unless they pre-approved it with conditions that all hold. Staging stays up until they say "down".
+- **Down** always goes through `infra/scripts/staging-down.sh`, on GitHub or locally.
+- From a local machine, show each plan and get the owner's OK before applying it, unless they pre-approved it with conditions that all hold.
+- The guard takes staging down after 4 hours. Don't extend a session unless the owner asks.
 - Source `~/.config/aurelia/ses.env` only inside the command that needs it, and never print the addresses or the owner's IP.
 - Never delete a snapshot the owner hasn't named, and never touch the always-on stacks as part of this.

@@ -22,7 +22,7 @@ _Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e 
 | — | Admin review (from a screenshot review of the admin) | ✅ Groups A–D done; PR from `phase-7/admin-review-integrated` (see [ADMIN-REVIEW.md](ADMIN-REVIEW.md)) |
 | 7 | Terraform bootstrap | ✅ Done, region ap-southeast-2 |
 | 8 | Terraform modules (AWS infrastructure) | 🟦 8a–8d built and tested on staging; 8e built, with its alarms and dashboard to apply and test at the next "up" |
-| 9 | GitHub Actions CI/CD | ⬜ To do |
+| 9 | GitHub Actions CI/CD | 🟦 Built: up, down, guard and blue/green deploys ([PLAN-9.md](PLAN-9.md)); first live session to finish. Prod is described, not built ([PROD.md](PROD.md)) |
 | 10 | Stretch: EKS, Helm, ArgoCD, Prometheus/Grafana | ⬜ Optional |
 | 11 | README: architecture, costs, screenshots | ⬜ To do |
 
@@ -420,10 +420,11 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
 ## Later phases
 - **8. Terraform modules:** planned in detail under "Next up: phases 7 and 8 on AWS" above.
 - **9. GitHub Actions:**
-  - CI: lint, types, tests, checkov, tflint, Trivy;
-  - deploy to staging;
-  - production blue/green deploys with automatic rollback;
-  - `infra-up` / `infra-down` workflows.
+  - CI: lint, types, tests, checkov, tflint, Trivy (done in phases 6 to 8);
+  - `staging-up`, `staging-down` and the hourly `staging-guard`, using the `aurelia-gha-staging` role and a plan check;
+  - `deploy-staging`: blue/green with ECS itself rather than CodeDeploy, as AWS recommends;
+  - prod: described in [PROD.md](PROD.md), not built (no domain, and about $150 to $250 a month);
+  - left: cut `aurelia-gha-apply` down to image pushes once the staging role is proven.
 - **10. Stretch:** EKS + Helm + ArgoCD + Prometheus/Grafana.
 - **11. README:** architecture diagram, cost breakdown and screenshots.
 
