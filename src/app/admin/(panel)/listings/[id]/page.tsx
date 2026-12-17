@@ -76,9 +76,13 @@ async function EditListingPageContent({ params, searchParams }: PageProps<"/admi
         actions={
           <div className="flex items-center gap-3">
             {p.published ? <Badge tone="brand">Live</Badge> : <Badge tone="muted">Draft</Badge>}
-            {p.published && (
+            {p.published ? (
               <Link href={`/properties/${p.slug}`} className="text-sm text-subtle hover:text-contrast">
                 View on site
+              </Link>
+            ) : (
+              <Link href={`/admin/listings/${p.id}/preview`} className="text-sm text-subtle hover:text-contrast">
+                Preview
               </Link>
             )}
           </div>

@@ -304,3 +304,44 @@ test("any photo can be made the cover in one step", async ({ page }) => {
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
 });
+
+test("the publish checklist updates as you type; no agent only warns; drafts can be previewed", async ({ page }) => {
+  const title = `E2E Checklist ${uid()}`;
+  await signInAsAdmin(page);
+  const { id, slug } = await createDraft(page, title);
+  try {
+    // A fresh load: right after the redirect the old and new page can briefly both be in the DOM
+    await page.goto(`/admin/listings/${id}`);
+    const checklist = page.getByTestId("publish-checklist");
+    const item = (label: string) => checklist.getByRole("listitem").filter({ hasText: label });
+    await expect(item("A cover photo")).toContainText("Needed");
+    await expect(item("Price")).toContainText("Done");
+    await page.getByLabel("Price (PKR)").fill("");
+    await expect(item("Price")).toContainText("Needed");
+    await page.getByLabel("Price (PKR)").fill("85000000");
+    await expect(item("Price")).toContainText("Done");
+    await expect(item("An agent")).toContainText("Optional");
+
+    // Featured drafts aren't shown anywhere until they go live
+    await page.getByLabel("Feature on the home page").check();
+    await expect(page.getByText("Shown there once the listing is live.")).toBeVisible();
+
+    // The preview shows the draft as its page will look; the public address is still a 404
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    await page.getByRole("link", { name: "Preview" }).click();
+    await expect(page.getByText("Preview of a draft. It isn't public")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 }).last()).toContainText(title);
+    await expect(page.getByText("Visitors see the enquiry form here")).toBeVisible();
+    await expectNotFound(page, `/properties/${slug}`);
+
+    // No agent: still publishes
+    await insertPhoto(id);
+    await page.goto(`/admin/listings/${id}`);
+    await expect(page.getByLabel("Agent")).toHaveValue("");
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});

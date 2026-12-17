@@ -6,6 +6,7 @@ import {
   liveSaveProblems,
   PROBLEM_FIELD,
   PROPERTY_TYPES,
+  publishChecklist,
   publishProblems,
   slugify,
   toMarla,
@@ -201,5 +202,23 @@ describe("status follows purpose", () => {
     const r = listingSchema.safeParse({ ...valid, purpose, status });
     expect(r.success).toBe(ok);
     if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ["status"], message: expect.stringMatching(purpose === "RENT" ? /Rented/ : /Sold/) });
+  });
+});
+
+describe("publishChecklist", () => {
+  const ready = { priceCents: 100n, address: "House 1", area: "F-6", city: "Islamabad", latitude: 33.7, longitude: 73.1, imageCount: 1, agentId: "c123" };
+
+  it("its needed items are exactly what publishProblems refuses", () => {
+    const cases = [ready, { ...ready, imageCount: 0 }, { ...ready, priceCents: 0n, address: " " }, { ...ready, latitude: 0, longitude: 0 }, { ...ready, area: "", city: "" }];
+    for (const c of cases) {
+      const missing = publishChecklist(c).filter((i) => i.level === "needed" && !i.ok);
+      expect(missing.length).toBe(publishProblems(c).length);
+    }
+  });
+
+  it("a missing agent is advice only: publishing isn't blocked", () => {
+    const noAgent = { ...ready, agentId: null };
+    expect(publishProblems(noAgent)).toEqual([]);
+    expect(publishChecklist(noAgent).find((i) => !i.ok)).toMatchObject({ level: "advice", label: expect.stringMatching(/agent/i) });
   });
 });
