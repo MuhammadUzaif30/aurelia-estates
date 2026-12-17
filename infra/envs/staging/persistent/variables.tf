@@ -10,8 +10,41 @@ variable "region" {
   default     = "ap-southeast-2"
 }
 
-variable "site_origins" {
-  description = "https origins of the staging site, allowed to upload media. Empty until the site's address exists."
-  type        = list(string)
-  default     = []
+variable "ses_from" {
+  description = "The address enquiry emails are sent from (a verified SES identity). Set only through TF_VAR_ses_from; never commit it."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@\\s<>]+@[^@\\s<>]+\\.[a-zA-Z]{2,}$", var.ses_from))
+    error_message = "ses_from must be a plain email address (name@domain), with no display name."
+  }
+}
+
+variable "enquiry_notify_email" {
+  description = "Where new-enquiry alerts go; may be the same as ses_from. Set only through TF_VAR_enquiry_notify_email; never commit it."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@\\s<>]+@[^@\\s<>]+\\.[a-zA-Z]{2,}$", var.enquiry_notify_email))
+    error_message = "enquiry_notify_email must be a plain email address (name@domain)."
+  }
+}
+
+variable "media_domain" {
+  description = "Optional custom domain for media, for example media.example.com. Null (the default): the *.cloudfront.net address with CloudFront's own certificate."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.media_domain == null || var.route53_zone_id != null
+    error_message = "A custom media_domain needs route53_zone_id: the Route 53 zone that holds it."
+  }
+}
+
+variable "route53_zone_id" {
+  description = "Route 53 hosted zone for custom domains. Only used with media_domain."
+  type        = string
+  default     = null
 }

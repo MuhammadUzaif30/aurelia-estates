@@ -30,3 +30,12 @@ output "admin_bootstrap_secret_arn" {
 output "admin_bootstrap_secret_name" {
   value = module.secrets.admin_bootstrap_secret_name
 }
+
+output "media_public_url" {
+  description = "S3_PUBLIC_URL for the app (also in SSM at /aurelia/staging/media-public-url)."
+  value       = module.media_cdn.public_url
+}
+
+output "media_distribution_id" {
+  value = module.media_cdn.distribution_id
+}

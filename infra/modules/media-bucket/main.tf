@@ -1,5 +1,5 @@
-# Listing, tour and agent media. Private: the public reads it only through CloudFront
-# (Origin Access Control, phase 8 PR 4); the app writes with presigned POSTs.
+# Listing, tour and agent media. Private: the public reads it only through the media
+# CloudFront distribution (Origin Access Control); the app writes with presigned POSTs.
 resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_144:The organization's policy denies S3 in every other region
   #checkov:skip=CKV_AWS_18:Request logs for public photos aren't worth a log bucket; CloudFront logs cover reads
@@ -76,18 +76,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
   depends_on = [aws_s3_bucket_versioning.this]
 }
 
-resource "aws_s3_bucket_cors_configuration" "this" {
-  count  = length(var.cors_origins) > 0 ? 1 : 0
-  bucket = aws_s3_bucket.this.id
-
-  cors_rule {
-    allowed_origins = var.cors_origins
-    allowed_methods = ["POST"]
-    allowed_headers = ["*"]
-    expose_headers  = ["ETag"]
-    max_age_seconds = 3000
-  }
-}
+# CORS isn't set here: the site's origin changes with each staging session, so the
+# ephemeral stack owns the bucket's CORS rule (GET, HEAD and POST for that session's site).
 
 data "aws_iam_policy_document" "this" {
   statement {
@@ -106,6 +96,32 @@ data "aws_iam_policy_document" "this" {
       test     = "Bool"
       variable = "aws:SecureTransport"
       values   = ["false"]
+    }
+  }
+
+  # The media distribution reads through Origin Access Control: that distribution only, and
+  # only finalized objects. An upload the app hasn't verified yet still has the upload=pending
+  # tag, so it can't be read publicly even by someone who knows its key.
+  dynamic "statement" {
+    for_each = length(var.cdn_distribution_arns) > 0 ? [1] : []
+    content {
+      sid       = "CloudFrontReadsFinalizedObjects"
+      actions   = ["s3:GetObject"]
+      resources = ["${aws_s3_bucket.this.arn}/*"]
+      principals {
+        type        = "Service"
+        identifiers = ["cloudfront.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "AWS:SourceArn"
+        values   = var.cdn_distribution_arns
+      }
+      condition {
+        test     = "StringNotEquals"
+        variable = "s3:ExistingObjectTag/upload"
+        values   = ["pending"]
+      }
     }
   }
 }
