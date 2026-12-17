@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatDateTime, formatDateTimeShort } from "@/lib/format";
@@ -19,9 +19,11 @@ describe("dates in Pakistan time", () => {
     const root = path.resolve(__dirname, "../../src");
     const offenders: string[] = [];
     const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
+      // The listing's own entry types: no separate stat before reading (CodeQL js/file-system-race)
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const name = entry.name;
         const full = path.join(dir, name);
-        if (statSync(full).isDirectory()) {
+        if (entry.isDirectory()) {
           if (name !== "generated") walk(full);
         } else if (/\.tsx?$/.test(name) && full !== path.join(root, "lib/format.ts")) {
           const text = readFileSync(full, "utf8");
