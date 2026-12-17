@@ -54,12 +54,14 @@ export function TourManager({ propertyId, tourUrl, publicPath }: { propertyId: s
           <button
             type="button"
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
+              // The stored panorama is deleted, so this can't be undone
+              if (!window.confirm("Remove the 360° photo? It is deleted and can't be restored.")) return;
               startTransition(async () => {
                 const res = await removeTour(propertyId);
                 if (!res.ok) setError(res.error);
-              })
-            }
+              });
+            }}
             className="text-destructive hover:underline disabled:opacity-50"
           >
             Remove

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BackLink } from "@/components/admin/back-link";
 import { ListingForm } from "@/components/admin/listing-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { getListingFormOptions } from "@/lib/admin-queries";
@@ -25,6 +26,7 @@ async function NewListingPageContent() {
   const options = await getListingFormOptions();
   return (
     <>
+      <BackLink href="/admin/listings">Listings</BackLink>
       <PageHeader title="New listing" intro="Saved as a draft. Add photos, then publish when it's ready." />
       <div className="max-w-3xl">
         <ListingForm options={options} />
