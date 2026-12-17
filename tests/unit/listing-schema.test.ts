@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { fromMarla, listingSchema, liveSaveProblems, PROBLEM_FIELD, publishProblems, slugify, toMarla } from "@/lib/listing-schema";
+import {
+  fromMarla,
+  LAND_TYPES,
+  listingSchema,
+  liveSaveProblems,
+  PROBLEM_FIELD,
+  PROPERTY_TYPES,
+  publishProblems,
+  slugify,
+  toMarla,
+  TYPE_FIELDS,
+  typeFields,
+} from "@/lib/listing-schema";
+import { toCardView } from "@/lib/view-models";
 
 const valid = {
   title: "Garden Villa, F-6",
@@ -118,5 +131,60 @@ describe("liveSaveProblems", () => {
   it("maps every field-level problem to a form field", () => {
     const problems = publishProblems({ ...blank, city: "" });
     for (const p of problems.filter((x) => x !== "Add at least one photo")) expect(PROBLEM_FIELD[p], p).toBeDefined();
+  });
+});
+
+describe("TYPE_FIELDS: which details each property type has", () => {
+  it.each([
+    // type        land   area   beds   baths  park   year   plan
+    ["HOUSE", true, true, true, true, true, true, true],
+    ["VILLA", true, true, true, true, true, true, true],
+    ["APARTMENT", false, true, true, true, true, true, true],
+    ["PENTHOUSE", false, true, true, true, true, true, true],
+    ["COMMERCIAL", false, true, false, true, true, true, true],
+    ["PLOT", true, false, false, false, false, false, false],
+  ] as const)("%s", (type, land, coveredArea, bedrooms, bathrooms, parking, yearBuilt, floorPlan) => {
+    expect(TYPE_FIELDS[type]).toEqual({ land, coveredArea, bedrooms, bathrooms, parking, yearBuilt, floorPlan });
+  });
+
+  it("covers every type, and LAND_TYPES follows it", () => {
+    expect(Object.keys(TYPE_FIELDS).sort()).toEqual([...PROPERTY_TYPES].sort());
+    expect([...LAND_TYPES].sort()).toEqual(["HOUSE", "PLOT", "VILLA"]);
+    expect(typeFields("SOMETHING_NEW").bedrooms).toBe(true); // unknown values behave like a home
+  });
+
+  it("a plot saved with stray room details keeps only its plot size", () => {
+    const out = listingSchema.parse({ ...valid, type: "PLOT", bedrooms: "5", bathrooms: "6", parking: "2", yearBuilt: "2020", areaSqft: "6500" });
+    expect(out).toMatchObject({ landMarla: 30, areaSqft: 0, bedrooms: 0, bathrooms: 0, parking: 0 });
+    expect(out.yearBuilt).toBeUndefined();
+  });
+
+  it("commercial keeps washrooms and parking but no bedrooms or plot size", () => {
+    const out = listingSchema.parse({ ...valid, type: "COMMERCIAL", bedrooms: "3", bathrooms: "4", parking: "10" });
+    expect(out).toMatchObject({ bedrooms: 0, bathrooms: 4, parking: 10, landMarla: null, areaSqft: 6500 });
+  });
+
+  it("hidden fields aren't submitted, so a plot form without them parses", () => {
+    const { bedrooms, bathrooms, parking, yearBuilt, areaSqft, ...plot } = valid;
+    void [bedrooms, bathrooms, parking, yearBuilt, areaSqft];
+    expect(listingSchema.parse({ ...plot, type: "PLOT" })).toMatchObject({ landMarla: 30, areaSqft: 0, bedrooms: 0 });
+  });
+});
+
+describe("cards only show what the type has", () => {
+  const row = (over: Record<string, unknown>) =>
+    ({
+      slug: "s", title: "T", tagline: null, priceCents: 100n, currency: "PKR", purpose: "SALE", status: "AVAILABLE",
+      type: "HOUSE", area: "F-6", city: "Islamabad", bedrooms: 4, bathrooms: 3, landMarla: 20, areaSqft: 4000,
+      latitude: 33.7, longitude: 73, images: [], ...over,
+    }) as unknown as Parameters<typeof toCardView>[0];
+
+  it("a plot shows its plot size and no rooms, even if old data has some", () => {
+    expect(toCardView(row({ type: "PLOT", bedrooms: 2, bathrooms: 1, areaSqft: 0 }))).toMatchObject({ bedrooms: 0, bathrooms: 0, area: expect.stringContaining("Kanal") });
+  });
+
+  it("an apartment shows covered area; nothing is shown as 0 sq ft", () => {
+    expect(toCardView(row({ type: "APARTMENT", landMarla: null, areaSqft: 1650 })).area).toMatch(/1,650 sq ft/);
+    expect(toCardView(row({ type: "APARTMENT", landMarla: null, areaSqft: 0 })).area).toBe("");
   });
 });

@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PropertyFilters } from "@/lib/filters";
+import { typeFields } from "@/lib/listing-schema";
 
 // All public reads are cached and tagged. Admin mutations call
 // updateTag("properties") etc. so changes appear immediately.
@@ -37,7 +38,8 @@ export async function searchProperties(filters: PropertyFilters) {
   if (filters.purpose) where.purpose = filters.purpose;
   if (filters.type) where.type = filters.type;
   if (filters.area) where.area = filters.area;
-  if (filters.beds) where.bedrooms = { gte: filters.beds };
+  // A bedroom filter means nothing for plots and offices (the filter bar hides it for them)
+  if (filters.beds && (!filters.type || typeFields(filters.type).bedrooms)) where.bedrooms = { gte: filters.beds };
   if (filters.minPrice || filters.maxPrice) {
     where.priceCents = {
       ...(filters.minPrice ? { gte: BigInt(filters.minPrice) * 100n } : {}),

@@ -6,8 +6,41 @@ export const PROPERTY_TYPES = ["HOUSE", "APARTMENT", "VILLA", "PENTHOUSE", "PLOT
 export const PURPOSES = ["SALE", "RENT"] as const;
 export const STATUSES = ["AVAILABLE", "UNDER_OFFER", "SOLD", "RENTED"] as const;
 
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+/** Which details a property type has. The admin form, the public specs, cards and filters all read this. */
+export type TypeFields = {
+  /** Plot size in kanal/marla */
+  land: boolean;
+  coveredArea: boolean;
+  bedrooms: boolean;
+  bathrooms: boolean;
+  parking: boolean;
+  yearBuilt: boolean;
+  /** The generated floor plan on the public page */
+  floorPlan: boolean;
+};
+
+const HOME: TypeFields = { land: true, coveredArea: true, bedrooms: true, bathrooms: true, parking: true, yearBuilt: true, floorPlan: true };
+
+export const TYPE_FIELDS: Record<PropertyType, TypeFields> = {
+  HOUSE: HOME,
+  VILLA: HOME,
+  APARTMENT: { ...HOME, land: false },
+  PENTHOUSE: { ...HOME, land: false },
+  // Offices and shops have washrooms and parking, but no bedrooms
+  COMMERCIAL: { ...HOME, land: false, bedrooms: false },
+  // Land only: nothing built to describe
+  PLOT: { land: true, coveredArea: false, bedrooms: false, bathrooms: false, parking: false, yearBuilt: false, floorPlan: false },
+};
+
+/** TYPE_FIELDS for a stored type string; unknown values are treated as a home. */
+export function typeFields(type: string): TypeFields {
+  return TYPE_FIELDS[type as PropertyType] ?? HOME;
+}
+
 /** Types sized by plot (kanal/marla); the rest only have covered area. */
-export const LAND_TYPES: ReadonlySet<string> = new Set(["HOUSE", "VILLA", "PLOT"]);
+export const LAND_TYPES: ReadonlySet<string> = new Set(PROPERTY_TYPES.filter((t) => TYPE_FIELDS[t].land));
 
 export const MARLA_PER_KANAL = 20;
 
@@ -97,12 +130,21 @@ export const listingSchema = z
       z.url({ protocol: /^https$/, error: "An https:// link" }).max(500).optional(),
     ),
   })
-  .transform(({ pricePkr, kanal, marla, ...rest }) => ({
-    ...rest,
-    slug: rest.slug || slugify(rest.title),
-    priceCents: pricePkr * 100n,
-    landMarla: LAND_TYPES.has(rest.type) ? toMarla(kanal, marla) : null,
-  }));
+  .transform(({ pricePkr, kanal, marla, ...rest }) => {
+    // Details the type doesn't have are cleared, so a plot never keeps stray bedrooms
+    const tf = TYPE_FIELDS[rest.type];
+    return {
+      ...rest,
+      slug: rest.slug || slugify(rest.title),
+      priceCents: pricePkr * 100n,
+      landMarla: tf.land ? toMarla(kanal, marla) : null,
+      areaSqft: tf.coveredArea ? rest.areaSqft : 0,
+      bedrooms: tf.bedrooms ? rest.bedrooms : 0,
+      bathrooms: tf.bathrooms ? rest.bathrooms : 0,
+      parking: tf.parking ? rest.parking : 0,
+      yearBuilt: tf.yearBuilt ? rest.yearBuilt : undefined,
+    };
+  });
 
 export type ListingInput = z.output<typeof listingSchema>;
 export type ListingField = keyof z.input<typeof listingSchema>;

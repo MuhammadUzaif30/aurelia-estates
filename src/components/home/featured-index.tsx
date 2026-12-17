@@ -95,12 +95,16 @@ export function FeaturedIndex({ homes }: { homes: PropertyCardView[] }) {
                         <BedDouble className="size-3.5" /> {h.bedrooms}
                       </span>
                     )}
-                    <span className="flex items-center gap-1.5">
-                      <Bath className="size-3.5" /> {h.bathrooms}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <Maximize className="size-3.5" /> {h.area}
-                    </span>
+                    {h.bathrooms > 0 && (
+                      <span className="flex items-center gap-1.5">
+                        <Bath className="size-3.5" /> {h.bathrooms}
+                      </span>
+                    )}
+                    {h.area && (
+                      <span className="flex items-center gap-1.5">
+                        <Maximize className="size-3.5" /> {h.area}
+                      </span>
+                    )}
                   </span>
                 </span>
               </span>

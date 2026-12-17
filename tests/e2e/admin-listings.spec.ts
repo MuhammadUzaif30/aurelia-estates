@@ -183,3 +183,47 @@ test("the dashboard reports live listings missing details without changing them"
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
 });
+
+test("a plot has no rooms: in the form, on its page and in search", async ({ page }) => {
+  const title = `E2E Plot ${uid()}`;
+  await signInAsAdmin(page);
+  const { id, slug } = await createDraft(page, title); // created as a villa
+  try {
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByLabel("Bedrooms").fill("4");
+
+    // Plot: rooms, covered area and year built go; plot size stays
+    await page.getByLabel("Type").selectOption("PLOT");
+    for (const label of ["Bedrooms", "Bathrooms", "Parking spaces", "Year built", "Covered area (sq ft)"]) {
+      await expect(page.getByLabel(label)).toBeHidden();
+    }
+    await expect(page.getByLabel("Plot size: kanal")).toBeVisible();
+
+    // Switching back restores what was typed
+    await page.getByLabel("Type").selectOption("VILLA");
+    await expect(page.getByLabel("Bedrooms")).toHaveValue("4");
+
+    await page.getByLabel("Type").selectOption("PLOT");
+    await insertPhoto(id);
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+    const { rows } = await db.query(`SELECT bedrooms, bathrooms, "areaSqft", "landMarla" FROM "Property" WHERE id = $1`, [id]);
+    expect(rows[0]).toEqual({ bedrooms: 0, bathrooms: 0, areaSqft: 0, landMarla: 30 });
+
+    // The public page: plot size, and nothing that belongs to a building
+    await page.goto(`/properties/${slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+    await expect(page.getByText("About this property")).toBeVisible();
+    await expect(page.getByText("30 Marla", { exact: false }).first()).toBeVisible();
+    for (const text of ["Bathrooms", "Covered area", "Floor plan", "0 sq ft"]) {
+      await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    }
+
+    // Search: no bedroom filter for plots
+    await page.goto("/properties?type=PLOT");
+    await expect(page.getByLabel("Type")).toHaveValue("PLOT");
+    await expect(page.getByLabel("Bedrooms")).toHaveCount(0);
+  } finally {
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+  }
+});
