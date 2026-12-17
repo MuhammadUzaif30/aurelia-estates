@@ -389,7 +389,7 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
         - **PR 4b (ephemeral stack):** the site distribution with a CloudFront VPC origin to an internal load balancer (its security group admits only CloudFront's origin-facing prefix list), the WAF (IP reputation, common and known-bad-inputs rules, the `/api/health/db` block, rate limits, then only the owner's address), the session's media CORS (`GET`, `HEAD`, `POST`), https `SITE_URL`, `S3_PUBLIC_URL`, `TRUST_PROXY_HOPS=2`, and `SES_FROM`/`ENQUIRY_NOTIFY_EMAIL` as task secrets from SSM. `ses:SendEmail` is limited to the sender address (`ses:FromAddress`, PR #39): the first version used a tag condition, which SES doesn't support for sending, so every email was refused.
         - **Verified in session 2 (2026-12-17):** admin sign-in over HTTPS, photo and 360° uploads served through the media distribution, publishing, an enquiry's alert (and its retry) and automatic reply, and the WAF refusing other addresses. Not tested: the per-address rate limits.
         - **Sessions** follow [RUNBOOK.md](RUNBOOK.md); "up" restores the newest final snapshot.
-    - **8e: observability and the security baseline**
+    - **8e: observability and the security baseline.** What was decided, built and skipped is in [PLAN-8E.md](PLAN-8E.md), which replaces the outline below.
         - **Logs:** JSON logs in CloudWatch, kept 14 days.
         - **Dashboard:** requests, p95 latency, 5xx, CPU and memory, database connections.
         - **Alarms:** ALB 5xx, unhealthy targets, latency, ECS CPU and memory, RDS CPU, storage and connections. They notify through SNS by email.

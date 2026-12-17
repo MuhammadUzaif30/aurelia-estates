@@ -132,8 +132,8 @@ jobs:
           role-session-name: gha-plan-${{ github.run_id }}
 
       # The addresses are sensitive variables with no default: CI takes them from the
-      # deployed SES identities, masked (see the script)
-      - name: SES addresses for the plan
+      # deployed SES identities and alert subscription, masked (see the script)
+      - name: Email addresses for the plan
         if: startsWith(matrix.stack, 'infra/envs/staging/')
         run: infra/scripts/ci-ses-vars.sh
 

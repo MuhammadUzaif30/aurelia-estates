@@ -158,9 +158,11 @@ module "app" {
   site_url                  = module.site_cdn.site_url
   media_public_url          = data.aws_ssm_parameter.media_public_url.insecure_value
   email = {
-    from_address         = var.ses_from
-    from_parameter_arn   = aws_ssm_parameter.ses_from.arn
-    notify_parameter_arn = aws_ssm_parameter.enquiry_notify_email.arn
+    from_address = var.ses_from
+    # Made by the persistent stack (alerts.tf there)
+    configuration_set_arn = "arn:aws:ses:${var.region}:${var.account_id}:configuration-set/aurelia-staging"
+    from_parameter_arn    = aws_ssm_parameter.ses_from.arn
+    notify_parameter_arn  = aws_ssm_parameter.enquiry_notify_email.arn
   }
 
   app_image   = "${data.aws_ecr_repository.app.repository_url}:${var.image_tag}"
