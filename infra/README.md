@@ -6,10 +6,10 @@ All stacks run in account `525954222038`, region `ap-southeast-2`. Each stack re
 | --- | --- | --- | --- |
 | `bootstrap/` | `bootstrap/…` | state bucket and key, GitHub OIDC roles, budget and anomaly alerts | always on; the owner applies it |
 | `envs/shared/` | `shared/…` | ECR: `aurelia-app` and `aurelia-tools`, shared by every environment (build once, promote) | always on |
-| `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and its CloudFront distribution, the app's secrets, the SES sender | always on |
+| `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and its CloudFront distribution, the app's secrets, the SES sender, the alert topics, the account's CloudTrail trail | always on |
 | `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind an internal load balancer, the site's CloudFront distribution and WAF | up only for work or demos |
 
-Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `site-cdn`, `cdn-certificate`, `postgres`, `app-secrets` and `ecs-app`.
+Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `site-cdn`, `cdn-certificate`, `postgres`, `app-secrets`, `audit-trail` and `ecs-app`.
 
 ## Applying
 
@@ -101,6 +101,32 @@ Both live in `envs/staging/persistent`, so they don't change between sessions.
 
 **A new account may be refused by CloudFront** with "Your account must be verified before you can add new CloudFront resources". Open a case with AWS Support (Account and billing, free on the Basic plan) asking them to enable CloudFront for the account, then run the same plan and apply again once they have. Anything already created stays; the next apply only adds what's missing.
 
+## Alerts and audit trail
+
+Both live in `envs/staging/persistent`. The decisions behind them are in [docs/PLAN-8E.md](../docs/PLAN-8E.md).
+
+**Two SNS topics email `alert_email`,** the budget alert address:
+- `aurelia-staging-alerts` carries the CloudWatch alarms.
+- `aurelia-staging-email-feedback` carries SES bounces, complaints and rejects. These name the visitor's address.
+
+AWS emails a confirmation link for each subscription; nothing arrives until it's clicked.
+
+`alert_email` is sensitive and has no default, like the SES addresses. Source it inside the command only:
+
+```sh
+( . ~/.config/aurelia/ses.env; . ~/.config/aurelia/alerts.env
+  terraform -chdir=infra/envs/staging/persistent plan -out=tfplan )
+```
+
+**The SES configuration set `aurelia-staging`** is the sender identity's default, so the app's code doesn't mention it. SES checks `ses:SendEmail` against it too, which is why the app's role names it. If the two names ever differ, email stops.
+
+**CloudTrail** records management events from every region in `aurelia-cloudtrail-525954222038-ap-southeast-2`, for a year. It covers the whole account, the other project's activity included. To check that no log file was changed:
+
+```sh
+aws cloudtrail validate-logs --start-time 2026-12-18T00:00:00Z \
+  --trail-arn arn:aws:cloudtrail:ap-southeast-2:525954222038:trail/aurelia-account
+```
+
 ## Staging sessions
 
 The ephemeral stack holds the network, the database, the app and the site's front door. The step-by-step routine, with what to check at each point, is [docs/RUNBOOK.md](../docs/RUNBOOK.md).
@@ -189,6 +215,8 @@ Each destroy gets its own snapshot name, so a repeated or retried destroy never 
 | Final snapshot after each destroy | about $0.095 per GB-month of data | a few cents for staging's data; delete old ones |
 | Media CloudFront distribution (persistent) | nothing while idle | the free tier covers 1 TB and 10 million requests a month |
 | SES identities, SSM parameter (persistent) | free | sending costs $0.10 per 1,000 emails |
+| CloudTrail trail (persistent) | cents a month | the first copy of management events is free; only S3 storage is billed |
+| SNS topics (persistent) | free | the first 1,000 emails a month |
 
 **The database:** about **$0.03 an hour** while up ($21 a month if left on 24/7). Performance Insights (7 days) and the 7-day automated backups are within the free allowance.
 

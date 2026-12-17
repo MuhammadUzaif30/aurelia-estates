@@ -107,7 +107,8 @@ resource "aws_iam_role_policy" "app_task" {
 # Enquiry emails, only from the site's own sender address. SES ignores resource tags when
 # sending (ses:SendEmail has no aws:ResourceTag condition key), so a tag condition here
 # denies every send. The resource stays identity/* because in the SES sandbox the
-# recipient's identity is checked too. Written with jsonencode, not a policy document data
+# recipient's identity is checked too. SES also checks the sender's default configuration
+# set (the one that reports bounces). Written with jsonencode, not a policy document data
 # source: the data source's json output isn't marked sensitive, so a plan would print the
 # address.
 resource "aws_iam_role_policy" "app_email" {
@@ -116,10 +117,13 @@ resource "aws_iam_role_policy" "app_email" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Sid       = "SendEmail"
-      Effect    = "Allow"
-      Action    = "ses:SendEmail"
-      Resource  = "arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/*"
+      Sid    = "SendEmail"
+      Effect = "Allow"
+      Action = "ses:SendEmail"
+      Resource = [
+        "arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/*",
+        var.email.configuration_set_arn,
+      ]
       Condition = { StringEquals = { "ses:FromAddress" = var.email.from_address } }
     }]
   })

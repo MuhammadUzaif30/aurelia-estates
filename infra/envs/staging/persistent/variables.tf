@@ -32,6 +32,17 @@ variable "enquiry_notify_email" {
   }
 }
 
+variable "alert_email" {
+  description = "Where alarms and bounce reports go: the budget alert address. Set only through TF_VAR_alert_email; never commit it."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@\\s<>]+@[^@\\s<>]+\\.[a-zA-Z]{2,}$", var.alert_email))
+    error_message = "alert_email must be a plain email address (name@domain)."
+  }
+}
+
 variable "media_domain" {
   description = "Optional custom domain for media, for example media.example.com. Null (the default): the *.cloudfront.net address with CloudFront's own certificate."
   type        = string
