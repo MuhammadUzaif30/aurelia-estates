@@ -62,38 +62,50 @@ model Property {
   publishedAt DateTime?
 
   // Price stored in the smallest currency unit to avoid float errors
-  priceCents  BigInt
-  currency    String         @default("PKR")
+  priceCents BigInt
+  currency   String @default("PKR")
 
-  bedrooms    Int            @default(0)
-  bathrooms   Int            @default(0)
-  areaSqft    Int // covered area
-  landMarla   Int? // plot size in marla (20 marla = 1 kanal); null for apartments and offices
-  yearBuilt   Int?
-  parking     Int            @default(0)
-  amenities   String[]
+  bedrooms  Int      @default(0)
+  bathrooms Int      @default(0)
+  areaSqft  Int // covered area
+  landMarla Int? // plot size in marla (20 marla = 1 kanal); null for apartments and offices
+  yearBuilt Int?
+  parking   Int      @default(0)
+  amenities String[]
 
-  address     String
-  city        String
-  area        String
-  latitude    Float
-  longitude   Float
+  address   String
+  city      String
+  area      String
+  latitude  Float
+  longitude Float
 
-  videoUrl    String?
-  tourUrl     String? // 360° panorama or Gaussian-splat scene
+  videoUrl String?
+  tourUrl  String? // 360° panorama or Gaussian-splat scene
 
-  images      PropertyImage[]
-  enquiries   Enquiry[]
-  agentId     String?
-  agent       Agent?         @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  images    PropertyImage[]
+  oldSlugs  SlugRedirect[]
+  enquiries Enquiry[]
+  agentId   String?
+  agent     Agent?          @relation(fields: [agentId], references: [id], onDelete: SetNull)
 
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([status, featured])
   @@index([published, status])
   @@index([city, type, purpose])
   @@index([priceCents])
+}
+
+/// A web address a live listing used to have. /properties/{fromSlug} redirects (308) to the
+/// listing's current address. Removed with the listing; a new listing taking the slug wins.
+model SlugRedirect {
+  fromSlug   String   @id
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([propertyId])
 }
 
 model PropertyImage {
@@ -111,21 +123,21 @@ model PropertyImage {
 }
 
 model Enquiry {
-  id         String        @id @default(cuid())
-  propertyId String?
-  property   Property?     @relation(fields: [propertyId], references: [id], onDelete: SetNull)
-  name       String
-  email      String
-  phone      String
-  message    String
-  status     EnquiryStatus @default(NEW)
-  notes      String?
-  ipHash     String? // for rate limiting, never the raw IP
-  emailStatus     EmailStatus @default(PENDING)
+  id              String        @id @default(cuid())
+  propertyId      String?
+  property        Property?     @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  name            String
+  email           String
+  phone           String
+  message         String
+  status          EnquiryStatus @default(NEW)
+  notes           String?
+  ipHash          String? // for rate limiting, never the raw IP
+  emailStatus     EmailStatus   @default(PENDING)
   emailError      String? // short SES error code/message, never message content
   autoReplySentAt DateTime? // at most one auto-reply per address per hour
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([status, createdAt])
   @@index([email, autoReplySentAt])
@@ -157,13 +169,13 @@ model Testimonial {
 }
 
 model AdminUser {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
+  id             String   @id @default(cuid())
+  email          String   @unique
+  name           String
+  passwordHash   String
   // Part of every session cookie; bumping it signs the admin out everywhere
-  sessionVersion Int    @default(0)
-  createdAt    DateTime @default(now())
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
 }
 
 // Login throttling: failed attempts counted per IP hash and per account (email hash)

@@ -398,3 +398,65 @@ test("amenities are checkboxes; a listing's own values are kept and custom ones 
     await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
   }
 });
+
+test("a live listing's old web address redirects, only while the listing is live", async ({ page }) => {
+  await signInAsAdmin(page);
+  const { id, slug: first } = await createDraft(page, `E2E Rename ${uid()}`);
+  const second = `${first}-b`;
+  const third = `${first}-c`;
+  let takerId: string | undefined;
+  const status = async (slug: string) => {
+    const res = await page.request.get(`/properties/${slug}`, { maxRedirects: 0 });
+    return { status: res.status(), location: res.headers()["location"] };
+  };
+  const rename = async (to: string, note?: string) => {
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByLabel("Web address").fill(to);
+    if (note) await expect(page.getByText(note)).toBeVisible();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+  };
+  try {
+    // Renaming a draft makes no redirect: it was never public
+    await insertPhoto(id);
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect(page.getByText("Published. The listing is now live.")).toBeVisible();
+
+    await rename(second, `Old links to /properties/${first} will redirect here.`);
+    expect(await status(first)).toEqual({ status: 308, location: expect.stringMatching(new RegExp(`/properties/${second}$`)) });
+    expect((await page.request.get(`/properties/${first}`)).status()).toBe(200);
+
+    // A second rename: both old addresses go straight to the newest one (no chain)
+    await rename(third);
+    expect((await status(first)).location).toMatch(new RegExp(`/properties/${third}$`));
+    expect((await status(second)).location).toMatch(new RegExp(`/properties/${third}$`));
+
+    // Unpublished: the target is a draft, so the old addresses are 404s, like the draft itself
+    await page.goto(`/admin/listings/${id}`);
+    await page.getByRole("button", { name: "Unpublish" }).click();
+    await expect(page.getByText("Unpublished. The listing is now a draft.")).toBeVisible();
+    expect((await status(first)).status).toBe(404);
+    expect((await status(second)).status).toBe(404);
+    expect((await status(third)).status).toBe(404);
+
+    // A new listing (here a draft) taking an old address wins over the redirect
+    takerId = `ce2e${uid()}`;
+    await db.query(
+      `INSERT INTO "Property" (id, slug, title, description, "priceCents", purpose, type, status, address, area, city, latitude, longitude, "areaSqft", amenities, published, "updatedAt")
+       SELECT $1, $2, 'E2E Taker', description, "priceCents", purpose, type, status, address, area, city, latitude, longitude, "areaSqft", amenities, false, now() FROM "Property" WHERE id = $3`,
+      [takerId, first, id],
+    );
+    await page.goto(`/admin/listings/${takerId}`);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    const { rows } = await db.query(`SELECT "fromSlug" FROM "SlugRedirect" WHERE "propertyId" = $1 ORDER BY 1`, [id]);
+    expect(rows.map((r) => r.fromSlug)).toEqual([second]);
+  } finally {
+    if (takerId) await db.query(`DELETE FROM "Property" WHERE id = $1`, [takerId]);
+    await db.query(`DELETE FROM "Property" WHERE id = $1`, [id]);
+    // The redirects go with the listing (ON DELETE CASCADE)
+    const left = await db.query(`SELECT count(*)::int AS n FROM "SlugRedirect" WHERE "fromSlug" = ANY($1)`, [[first, second]]);
+    expect(left.rows[0].n).toBe(0);
+  }
+});

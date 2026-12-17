@@ -74,9 +74,23 @@ export async function saveListing(_prev: ListingFormState, formData: FormData): 
 
   let saved: { id: string; slug: string };
   try {
-    saved = existing
-      ? await prisma.property.update({ where: { id }, data: fields, select: { id: true, slug: true } })
-      : await prisma.property.create({ data: { ...fields, published: false }, select: { id: true, slug: true } });
+    saved = await prisma.$transaction(async (tx) => {
+      const row = existing
+        ? await tx.property.update({ where: { id }, data: fields, select: { id: true, slug: true } })
+        : await tx.property.create({ data: { ...fields, published: false }, select: { id: true, slug: true } });
+      // A slug in use is never also a redirect: the listing using it wins (renaming back included)
+      await tx.slugRedirect.deleteMany({ where: { fromSlug: row.slug } });
+      // A live listing's old address keeps working. The redirect names the listing, not its
+      // new slug, so later renames never build chains: it always leads to the current address
+      if (existing?.published && existing.slug !== row.slug) {
+        await tx.slugRedirect.upsert({
+          where: { fromSlug: existing.slug },
+          create: { fromSlug: existing.slug, propertyId: row.id },
+          update: { propertyId: row.id, createdAt: new Date() },
+        });
+      }
+      return row;
+    });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return { error: "Please check the highlighted fields.", fieldErrors: { slug: "Another listing already uses this URL" } };

@@ -11,7 +11,9 @@
  */
 
 export type SlugKind = "property" | "agent";
-export type Presence = "exists" | "missing" | "unknown";
+export type Presence = "exists" | "missing" | "unknown" | { redirectTo: string };
+/** true: live here; false: not found; redirectTo: an old address of a live listing */
+export type LookupResult = boolean | { redirectTo: string };
 
 /** Same shape the admin enforces for slugs (lowercase words joined by single hyphens). */
 const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -21,7 +23,7 @@ export function isPlausibleSlug(slug: string): boolean {
   return slug.length > 0 && slug.length <= MAX_SLUG_LENGTH && SLUG_SHAPE.test(slug);
 }
 
-type Entry = { exists: boolean; expiresAt: number };
+type Entry = { value: LookupResult; expiresAt: number };
 
 export type PresenceCacheOptions = {
   max?: number;
@@ -45,7 +47,7 @@ export class PresenceCache {
     this.now = now;
   }
 
-  get(key: string): boolean | undefined {
+  get(key: string): LookupResult | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
     if (entry.expiresAt <= this.now()) {
@@ -55,12 +57,13 @@ export class PresenceCache {
     // Refresh recency: Map keeps insertion order, so re-insert to mark as most recent
     this.entries.delete(key);
     this.entries.set(key, entry);
-    return entry.exists;
+    return entry.value;
   }
 
-  set(key: string, exists: boolean): void {
+  set(key: string, value: LookupResult): void {
     this.entries.delete(key);
-    this.entries.set(key, { exists, expiresAt: this.now() + (exists ? this.hitTtlMs : this.missTtlMs) });
+    // A redirect is a hit: it came from a live listing
+    this.entries.set(key, { value, expiresAt: this.now() + (value === false ? this.missTtlMs : this.hitTtlMs) });
     while (this.entries.size > this.max) {
       const oldest = this.entries.keys().next().value as string;
       this.entries.delete(oldest);
@@ -85,7 +88,7 @@ export function clearSlugPresence(): void {
   slugPresence.clear();
 }
 
-export type Lookup = (kind: SlugKind, slug: string) => Promise<boolean>;
+export type Lookup = (kind: SlugKind, slug: string) => Promise<LookupResult>;
 
 /** Rejects after `ms`; the underlying query is left to finish on its own. */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -109,13 +112,18 @@ export async function checkSlug(
   if (!isPlausibleSlug(slug)) return "missing";
   const key = `${kind}:${slug}`;
   const cached = cache.get(key);
-  if (cached !== undefined) return cached ? "exists" : "missing";
+  if (cached !== undefined) return toPresence(cached);
   try {
-    const exists = await withTimeout(lookup(kind, slug), timeoutMs);
-    cache.set(key, exists);
-    return exists ? "exists" : "missing";
+    const found = await withTimeout(lookup(kind, slug), timeoutMs);
+    cache.set(key, found);
+    return toPresence(found);
   } catch (e) {
     onError?.(e);
     return "unknown";
   }
+}
+
+function toPresence(v: LookupResult): Presence {
+  if (typeof v === "object") return { redirectTo: v.redirectTo };
+  return v ? "exists" : "missing";
 }
