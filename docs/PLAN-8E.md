@@ -1,6 +1,6 @@
 # Phase 8e plan: monitoring and security
 
-**Status:** decided by the owner on 2026-12-17, and built in two PRs (see "Order of work").
+**Status:** decided by the owner on 2026-12-17, and built in two PRs (see "Order of work"). The persistent part was applied that day (PR #41: 16 added, 1 changed). The alarms and dashboard are applied at the next "up".
 
 ## Decisions
 1. **Skipped:** WAF alarms, GuardDuty in Terraform, and the scheduled `media:reconcile`.
@@ -57,9 +57,9 @@ The free tier covers 10 standard alarms, so the list stops there. The thresholds
 | 7 | Database CPU | over 85% for 10 minutes |
 | 8 | Database storage | under 2 GB free |
 | 9 | Database connections | over 60 for 5 minutes |
-| 10 | Enquiry email failed | any `mail.alert_failed` or `mail.autoreply_failed` in the app's log |
+| 10 | Enquiry alert failed | any `mail.alert_failed` or `mail.alert_crashed` in the app's log |
 
-- **Number 10 matters most.** It would have reported the session 2 SES failure within minutes. It needs a log metric filter. In the SES sandbox it also fires for any visitor address that isn't verified, so watch only `mail.alert_failed` until SES has production access.
+- **Number 10 matters most.** It would have reported the session 2 SES failure within minutes. It needs a log metric filter. It doesn't watch the visitor's automatic reply, which fails for every unverified address while SES is in its sandbox. Add `mail.autoreply_failed` once SES has production access.
 - **No noise at teardown:** missing data counts as healthy, and Terraform deletes alarms before the things they watch.
 - **Region:** all Sydney, no constraint.
 - **Cost:** ephemeral. Outside the free tier, 10 alarms would be $1 and the log metric $0.30 a month, billed only for the time they exist.

@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e next)_
+_Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e built, to be tested in the next staging session)_
 
 ## Status at a glance
 
@@ -21,7 +21,7 @@ _Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e 
 | 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
 | — | Admin review (from a screenshot review of the admin) | ✅ Groups A–D done; PR from `phase-7/admin-review-integrated` (see [ADMIN-REVIEW.md](ADMIN-REVIEW.md)) |
 | 7 | Terraform bootstrap | ✅ Done, region ap-southeast-2 |
-| 8 | Terraform modules (AWS infrastructure) | 🟦 8a–8d built and tested on staging; 8e (monitoring and security) to do |
+| 8 | Terraform modules (AWS infrastructure) | 🟦 8a–8d built and tested on staging; 8e built, with its alarms and dashboard to apply and test at the next "up" |
 | 9 | GitHub Actions CI/CD | ⬜ To do |
 | 10 | Stretch: EKS, Helm, ArgoCD, Prometheus/Grafana | ⬜ Optional |
 | 11 | README: architecture, costs, screenshots | ⬜ To do |

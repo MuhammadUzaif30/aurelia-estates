@@ -63,7 +63,7 @@ PLANS=$(mktemp -d)
 terraform -chdir=infra/envs/staging/ephemeral show -no-color "$PLANS/up.tfplan" | grep -E '^  # |^Plan:|snapshot_identifier'
 ```
 
-**Expected:** only creates, 0 to change, 0 to destroy (74 to add as of 2026-12-17), and `snapshot_identifier` on the database is the snapshot you picked. Tell the owner the count, the snapshot, the image commit and the hourly cost, then wait for the OK.
+**Expected:** only creates, 0 to change, 0 to destroy (86 to add as of 2026-12-17), and `snapshot_identifier` on the database is the snapshot you picked. Tell the owner the count, the snapshot, the image commit and the hourly cost, then wait for the OK.
 
 ### 4. Apply
 
@@ -99,7 +99,14 @@ aws ecs describe-services --cluster aurelia-staging --services app --query 'serv
 aws logs filter-log-events --log-group-name /ecs/aurelia-staging --filter-pattern '"error"' --query 'events[].message' --output text
 ```
 
-Give the owner the site address (it's new every session), the snapshot it came from and the hourly cost. Staging stays up until they say "down".
+Give the owner the site address (it's new every session), the dashboard's address (`terraform output -raw dashboard_url`), the snapshot it came from and the hourly cost. Staging stays up until they say "down".
+
+**Still to prove, in the first session after 2026-12-17** (remove this list once done):
+
+1. **Email still sends** with the SES configuration set in place: one normal enquiry, then `mail.alert_sent` and `mail.autoreply_sent` in the logs. Do this first.
+2. **Bounce reports:** an enquiry as `bounce@simulator.amazonses.com` brings a bounce report to the alert inbox.
+3. **Alarms:** `aws cloudwatch set-alarm-state --alarm-name aurelia-staging-app-5xx --state-value ALARM --state-reason "Test"` brings an alarm email. That proves the delivery; a real 5xx would also prove the metric.
+4. **Dashboard:** every graph shows data, the WAF and CloudFront ones included. The error graphs may be empty.
 
 ### While it's up
 

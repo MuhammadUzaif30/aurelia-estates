@@ -28,3 +28,16 @@ output "app_security_group_id" {
 output "tools_security_group_id" {
   value = aws_security_group.tools.id
 }
+
+# As CloudWatch names them in metric dimensions
+output "alb_arn_suffix" {
+  value = aws_lb.this.arn_suffix
+}
+
+output "target_group_arn_suffix" {
+  value = aws_lb_target_group.app.arn_suffix
+}
+
+output "service_name" {
+  value = aws_ecs_service.app.name
+}

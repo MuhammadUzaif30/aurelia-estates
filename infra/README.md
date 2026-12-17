@@ -7,9 +7,9 @@ All stacks run in account `525954222038`, region `ap-southeast-2`. Each stack re
 | `bootstrap/` | `bootstrap/…` | state bucket and key, GitHub OIDC roles, budget and anomaly alerts | always on; the owner applies it |
 | `envs/shared/` | `shared/…` | ECR: `aurelia-app` and `aurelia-tools`, shared by every environment (build once, promote) | always on |
 | `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and its CloudFront distribution, the app's secrets, the SES sender, the alert topics, the account's CloudTrail trail | always on |
-| `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind an internal load balancer, the site's CloudFront distribution and WAF | up only for work or demos |
+| `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind an internal load balancer, the site's CloudFront distribution and WAF, the alarms and the dashboard | up only for work or demos |
 
-Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `site-cdn`, `cdn-certificate`, `postgres`, `app-secrets`, `audit-trail` and `ecs-app`.
+Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `media-cdn`, `site-cdn`, `cdn-certificate`, `postgres`, `app-secrets`, `audit-trail`, `monitoring` and `ecs-app`.
 
 ## Applying
 
@@ -120,6 +120,8 @@ AWS emails a confirmation link for each subscription; nothing arrives until it's
 
 **The SES configuration set `aurelia-staging`** is the sender identity's default, so the app's code doesn't mention it. SES checks `ses:SendEmail` against it too, which is why the app's role names it. If the two names ever differ, email stops.
 
+**The alarms and the dashboard** belong to the ephemeral stack (`modules/monitoring`), so they come and go with each session. There are ten alarms on the app, the load balancer and the database, and they email only when something goes wrong, not when it recovers. CloudFront and the WAF are on the dashboard but have no alarms: those would have to be in `us-east-1`, where the organization's policy denies them.
+
 **CloudTrail** records management events from every region in `aurelia-cloudtrail-525954222038-ap-southeast-2`, for a year. It covers the whole account, the other project's activity included. To check that no log file was changed:
 
 ```sh
@@ -217,6 +219,7 @@ Each destroy gets its own snapshot name, so a repeated or retried destroy never 
 | SES identities, SSM parameter (persistent) | free | sending costs $0.10 per 1,000 emails |
 | CloudTrail trail (persistent) | cents a month | the first copy of management events is free; only S3 storage is billed |
 | SNS topics (persistent) | free | the first 1,000 emails a month |
+| Alarms, dashboard and one log metric | nothing within the free tier | 10 alarms, 3 dashboards and 10 custom metrics are free; beyond that about $0.006 an hour for all of them |
 
 **The database:** about **$0.03 an hour** while up ($21 a month if left on 24/7). Performance Insights (7 days) and the 7-day automated backups are within the free allowance.
 
