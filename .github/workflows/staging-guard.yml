@@ -1,0 +1,60 @@
+name: Staging guard
+
+# Every hour: destroys staging if it has been up too long, or if the month's usage has
+# passed the limit. Both take the normal final snapshot first.
+#
+# To keep a session longer, set a time at most 24 hours ahead (it doesn't lift the limit on
+# spending):   gh variable set STAGING_KEEP_UNTIL --body 2026-12-31T18:00:00Z
+#
+# GitHub turns scheduled workflows off after 60 days without activity in a public
+# repository, so "Staging up" refuses to start while this one is off.
+on:
+  schedule:
+    - cron: "23 * * * *" # not on the hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Up too long?
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      teardown: ${{ steps.guard.outputs.teardown }}
+      reason: ${{ steps.guard.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Read-only: only the teardown job gets the role that can change anything
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-staging-guard-${{ github.run_id }}
+
+      - name: Age and spending
+        id: guard
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          KEEP_UNTIL: ${{ vars.STAGING_KEEP_UNTIL }}
+          MAX_HOURS: "4"
+          SPEND_LIMIT_USD: "15"
+        run: infra/scripts/staging-guard.sh
+
+  teardown:
+    name: Teardown
+    needs: check
+    if: needs.check.outputs.teardown == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/staging-down.yml
+    with:
+      confirm: down
+      reason: ${{ needs.check.outputs.reason }}
