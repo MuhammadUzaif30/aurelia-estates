@@ -117,7 +117,7 @@ test("the admin finds the enquiry, updates its status and notes, and marks the l
 
   await page.getByRole("searchbox", { name: "Search enquiries" }).fill(email);
   await page.getByRole("button", { name: "Search" }).click();
-  const results = page.getByRole("region", { name: "Enquiries" }).getByRole("listitem");
+  const results = page.getByRole("region", { name: "Enquiries", exact: true }).getByRole("listitem");
   await expect(results).toHaveCount(1);
   await expect(results.first()).toContainText("Nadia Buyer");
   await expect(results.first()).toContainText(listing.title);
@@ -178,7 +178,7 @@ test("a failed alert is flagged in the inbox and can be retried", AWS, async ({ 
   await signInAsAdmin(page);
   await page.goto(`/admin/enquiries?q=${encodeURIComponent(email)}`);
   await expect(page.getByText(/got no team alert email/)).toBeVisible();
-  const row = page.getByRole("region", { name: "Enquiries" }).getByRole("listitem").first();
+  const row = page.getByRole("region", { name: "Enquiries", exact: true }).getByRole("listitem").first();
   await expect(row).toContainText("Email failed");
   await row.getByRole("link").click();
 
