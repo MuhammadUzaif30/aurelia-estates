@@ -7,9 +7,9 @@ All stacks run in account `525954222038`, region `ap-southeast-2`. Each stack re
 | `bootstrap/` | `bootstrap/…` | state bucket and key, GitHub OIDC roles, budget and anomaly alerts | always on; the owner applies it |
 | `envs/shared/` | `shared/…` | ECR: `aurelia-app` and `aurelia-tools`, shared by every environment (build once, promote) | always on |
 | `envs/staging/persistent/` | `staging/persistent/…` | the staging media bucket and the app's secrets | always on |
-| `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS); later ECS + ALB, CloudFront | up only for work or demos |
+| `envs/staging/ephemeral/` | `staging/ephemeral/…` | VPC, subnets, NAT gateway, flow logs, PostgreSQL (RDS), the app on ECS Fargate behind a load balancer; later CloudFront | up only for work or demos |
 
-Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `postgres` and `app-secrets`.
+Modules live in `modules/`: `network`, `ecr`, `media-bucket`, `postgres`, `app-secrets` and `ecs-app`.
 
 ## Applying
 
@@ -23,7 +23,7 @@ terraform -chdir=infra/envs/shared apply tfplan
 
 Apply in this order: `shared`, then `staging/persistent`, then `staging/ephemeral`.
 
-To tear the network and database down after a session, run `terraform -chdir=infra/envs/staging/ephemeral destroy`. RDS keeps a final snapshot (`aurelia-staging-final-<created-at>`). To start the next session with that data, pass `-var restore_db_from_snapshot=<snapshot id>`. The always-on stacks keep their data.
+The ephemeral stack is brought up and down per session; see **Staging sessions** below. The always-on stacks keep their data.
 
 In CI, every PR that touches `infra/` runs fmt, validate, tflint and checkov, then a plan of each environment stack with the read-only `aurelia-gha-plan` role. CI applies nothing yet. Applying from CI arrives with the `infra-up` / `infra-down` workflows (phase 9), through `aurelia-gha-apply`, whose permissions are added in `bootstrap/` first.
 
@@ -76,6 +76,64 @@ python3 infra/scripts/set-admin-bootstrap-secret.py
 - The `admin:bootstrap` task still applies the full password rules.
 - After the first sign-in, change the password under **Account**.
 
+## Staging sessions
+
+The ephemeral stack holds the network, the database and the app. Until CloudFront arrives (phase 8 PR 4), the site is plain **HTTP**, and the load balancer accepts connections from **one address only**: yours.
+
+- **HTTP has one effect:** admin sign-in doesn't work. The session cookie is `Secure`, and browsers won't store a `Secure` cookie over plain HTTP. The public pages work.
+- **Email (SES)** also waits for the domain, so enquiries record "email failed" until then.
+
+**Bring it up**
+
+```sh
+# Your current public address. Set it per session; it's never written to the repository.
+export TF_VAR_allowed_ingress_cidr="$(curl -fsS https://checkip.amazonaws.com)/32"
+# The images to run: a commit whose images the images workflow pushed
+export TF_VAR_image_tag="$(aws ecr describe-images --repository-name aurelia-app --no-paginate \
+  --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageTags[0]' --output text)"
+# Optional: the previous session's data
+# export TF_VAR_restore_db_from_snapshot=aurelia-staging-final-YYYYMMDD-hhmmss
+
+terraform -chdir=infra/envs/staging/ephemeral plan -out=up.tfplan   # review it
+terraform -chdir=infra/envs/staging/ephemeral apply up.tfplan        # about 10 minutes, mostly RDS
+```
+
+Then run the one-off tasks, in this order. Each one waits for its task and prints the task's log:
+
+```sh
+infra/scripts/ecs-run.sh db-setup          # database users (safe to re-run; needed after a password rotation)
+infra/scripts/ecs-run.sh migrate           # before the app needs a new schema
+python3 infra/scripts/set-admin-bootstrap-secret.py   # once ever: the first admin's credentials
+infra/scripts/ecs-run.sh admin-bootstrap   # once per new database
+terraform -chdir=infra/envs/staging/ephemeral output site_url
+```
+
+**What runs where**
+
+| Task | Image | Database user | Secrets it receives |
+| --- | --- | --- | --- |
+| app (service) | `aurelia-app` | `aurelia_app` (reads and writes rows) | `SESSION_SECRET`, `IP_HASH_SALT`, its database login |
+| `db-setup` | `aurelia-tools` | the RDS master | master, app and migrator logins |
+| `migrate` | `aurelia-tools` | `aurelia_migrator` (owns the schema) | the migrator login |
+| `admin-bootstrap` | `aurelia-tools` | `aurelia_app` | app secrets, its login, the admin credentials |
+
+- **Execution roles:** each task has its own, which can read only that task's secrets; the RDS master password only ever reaches `db-setup`.
+- **Containers:** all run as uid 1000 with a read-only root filesystem and no Linux capabilities. They write only to task volumes the images declare.
+- **No shell access:** ECS Exec is off, so nobody can open a shell in a task.
+- **No public addresses:** tasks run in the private subnets. `/api/health/db` answers 404 at the load balancer.
+
+**Take it down**
+
+```sh
+infra/scripts/staging-down.sh
+```
+
+The script plans, shows and asks before each of its two steps:
+1. It records the final snapshot's name, `aurelia-staging-final-<UTC time of this destroy>`. This changes only Terraform's state, not AWS.
+2. It destroys the stack.
+
+Each destroy gets its own snapshot name, so a repeated or retried destroy never collides with an earlier one. A plain `terraform destroy` stops at the database with "final_snapshot_identifier is required" and deletes nothing there, so the snapshot can't be skipped by accident. The script prints the variable that restores the data next session.
+
 ## Costs (rough, Sydney)
 
 | Item | While up | Notes |
@@ -89,11 +147,16 @@ python3 infra/scripts/set-admin-bootstrap-secret.py
 | RDS storage, 20 GB gp3 | $0.0038 an hour ($2.76 a month) | $0.138 per GB-month |
 | Database credentials secret | $0.0005 an hour ($0.40 a month) | removed with the instance |
 | Secrets Manager, 4 secrets (persistent) | about $0.0022 an hour ($1.60 a month) | $0.40 per secret per month, always on |
+| App on Fargate (0.5 vCPU, 1 GB, x86) | about $0.030 an hour | $0.04856 per vCPU-hour + $0.00532 per GB-hour |
+| One-off tasks (0.25 vCPU, 1 GB) | under a cent each | they run for a minute or two |
+| Load balancer | about $0.025 an hour plus about $0.008 per LCU-hour | light staging traffic stays under 1 LCU |
+| Load balancer public IPv4 addresses (2) | $0.01 an hour | $0.005 per address-hour |
+| CloudWatch Logs (app) | cents | kept 14 days |
 | Final snapshot after each destroy | about $0.095 per GB-month of data | a few cents for staging's data; delete old ones |
 
 **The database:** about **$0.03 an hour** while up ($21 a month if left on 24/7). Performance Insights (7 days) and the 7-day automated backups are within the free allowance.
 
-**With the network:** the ephemeral stack costs about **$0.09 an hour**, roughly $0.06 for the NAT gateway plus $0.03 for the database, or about $65 a month if never destroyed.
+**The whole ephemeral stack:** about **$0.16 an hour**, roughly $0.065 for the NAT gateway, $0.03 for the database, $0.03 for the app and $0.035 for the load balancer, or about $115 a month if never destroyed. A two-hour session costs about 35 cents.
 
 ## Rules
 

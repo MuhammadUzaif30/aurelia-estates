@@ -137,7 +137,13 @@ jobs:
         working-directory: ${{ matrix.stack }}
         env:
           STACK: ${{ matrix.stack }}
+          # The ephemeral stack has no defaults for these. CI only plans, so it uses a
+          # documentation address (RFC 5737, reaches nobody) and the newest pushed image.
+          TF_VAR_allowed_ingress_cidr: 192.0.2.10/32
         run: |
+          TF_VAR_image_tag=$(aws ecr describe-images --repository-name aurelia-app --no-paginate \
+            --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageTags[0]' --output text)
+          export TF_VAR_image_tag
           terraform init -input=false -lockfile=readonly -no-color
           terraform plan -input=false -no-color -lock-timeout=120s -out=tfplan > /dev/null
           {
