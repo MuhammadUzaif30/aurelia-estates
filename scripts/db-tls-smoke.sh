@@ -43,6 +43,9 @@ openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout "$WORK/server.key"
 printf 'subjectAltName=DNS:%s\n' "$HOST" > "$WORK/san.ext"
 openssl x509 -req -in "$WORK/server.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial \
   -days 1 -extfile "$WORK/san.ext" -out "$WORK/server.crt" 2>/dev/null
+# The containers run as other users (tools: uid 1000), so they must be able to read these
+# throwaway test files; mktemp creates the folder as owner-only
+chmod 755 "$WORK"
 chmod 644 "$WORK"/*.pem "$WORK"/server.*
 
 echo "== PostgreSQL 16 with TLS"
