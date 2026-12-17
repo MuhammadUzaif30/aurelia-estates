@@ -134,7 +134,9 @@ jobs:
           for repo in aurelia-app aurelia-tools; do
             deadline=$((SECONDS + POLL_SECONDS))
             while :; do
-              if result=$(aws ecr describe-image-scan-findings --repository-name "$repo" \
+              # --no-paginate: the CLI's paginator crashes while a scan is IN_PROGRESS (no
+              # imageScanFindings yet), and one page is enough for the status and the counts
+              if result=$(aws ecr describe-image-scan-findings --no-paginate --repository-name "$repo" \
                   --image-id imageTag="$SHA" --query "$FINDINGS" --output text 2> scan-error.txt); then
                 read -r status crit high med low <<< "$result"
                 case "$status" in
