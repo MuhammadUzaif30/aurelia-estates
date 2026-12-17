@@ -37,6 +37,10 @@ locals {
       command = null
       secrets = merge(local.app_secrets, local.as_app_user)
       environment = merge(local.db_env, {
+        # Fargate sets HOSTNAME to the task's own host name, overriding the image's 0.0.0.0,
+        # and Next.js listens on HOSTNAME: without this it binds only to the task's network
+        # address, so the container health check (127.0.0.1) fails and ECS keeps replacing it
+        HOSTNAME         = "0.0.0.0"
         TRUST_PROXY_HOPS = "1" # the load balancer
         S3_BUCKET        = var.media_bucket.name
         LOG_LEVEL        = "info"
@@ -131,18 +135,22 @@ resource "aws_ecs_task_definition" "this" {
     command   = each.value.command
     user      = "1000:1000"
 
+    # Written as ECS stores it (empty lists included, hostPort spelled out), so a plan
+    # shows only real changes instead of replacing every task definition each time
     readonlyRootFilesystem = true
     linuxParameters = {
-      capabilities       = { drop = ["ALL"] }
+      capabilities       = { add = [], drop = ["ALL"] }
       initProcessEnabled = true
     }
+    systemControls = []
+    volumesFrom    = []
     mountPoints = [for vol, path in local.writable[each.value.image] : {
       sourceVolume  = vol
       containerPath = path
       readOnly      = false
     }]
 
-    portMappings = each.key == "app" ? [{ containerPort = 3000, protocol = "tcp" }] : []
+    portMappings = each.key == "app" ? [{ containerPort = 3000, hostPort = 3000, protocol = "tcp" }] : []
     healthCheck = each.key == "app" ? {
       command     = ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval    = 15
