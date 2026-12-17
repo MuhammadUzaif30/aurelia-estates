@@ -9,7 +9,7 @@ import { retryAdminAlert } from "@/lib/mail";
 import { alertProblem, canRetryAlert } from "@/lib/mail-templates";
 import { prisma } from "@/lib/prisma";
 
-export type EnquiryFormState = { message?: string; error?: string; fieldErrors?: Partial<Record<"status" | "notes", string>> };
+export type EnquiryFormState = { message?: string; error?: string; fieldErrors?: Partial<Record<"status" | "notes" | "assignedAgentId" | "followUp", string>> };
 
 export async function updateEnquiry(_prev: EnquiryFormState, formData: FormData): Promise<EnquiryFormState> {
   const admin = await requireAdmin();
@@ -17,6 +17,8 @@ export async function updateEnquiry(_prev: EnquiryFormState, formData: FormData)
     id: formData.get("id"),
     status: formData.get("status"),
     notes: formData.get("notes") ?? "",
+    assignedAgentId: formData.get("assignedAgentId") ?? "",
+    followUp: formData.get("followUp") ?? "",
   });
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
@@ -24,12 +26,15 @@ export async function updateEnquiry(_prev: EnquiryFormState, formData: FormData)
     return { error: "Please check the highlighted fields.", fieldErrors };
   }
 
-  const { id, status, notes } = parsed.data;
+  const { id, status, notes, assignedAgentId, followUp } = parsed.data;
   const existing = await prisma.enquiry.findUnique({ where: { id }, select: { status: true } });
   if (!existing) return { error: "This enquiry no longer exists." };
+  if (assignedAgentId && !(await prisma.agent.findUnique({ where: { id: assignedAgentId }, select: { id: true } }))) {
+    return { error: "Please check the highlighted fields.", fieldErrors: { assignedAgentId: "That agent no longer exists" } };
+  }
 
-  await prisma.enquiry.update({ where: { id }, data: { status, notes } });
-  log.info("enquiry.updated", { adminId: admin.id, enquiryId: id, from: existing.status, to: status });
+  await prisma.enquiry.update({ where: { id }, data: { status, notes, assignedAgentId, followUpAt: followUp } });
+  log.info("enquiry.updated", { adminId: admin.id, enquiryId: id, from: existing.status, to: status, assigned: Boolean(assignedAgentId), followUp: Boolean(followUp) });
   // Inbox data is uncached; re-render the current route so counts and badges update
   refresh();
   return { message: "Saved." };

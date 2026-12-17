@@ -5,7 +5,25 @@ import { retryEnquiryEmail, setPropertyStatus, updateEnquiry, type EnquiryFormSt
 import { controlProps, Field, primaryButton, secondaryButton } from "@/components/admin/fields";
 import { ENQUIRY_STATUS_LABEL, ENQUIRY_STATUSES, type EnquiryStatusValue } from "@/lib/enquiry-schema";
 
-export function EnquiryUpdateForm({ id, status, notes }: { id: string; status: EnquiryStatusValue; notes: string }) {
+export function EnquiryUpdateForm({
+  id,
+  status,
+  notes,
+  agents,
+  assignedAgentId,
+  listingAgent,
+  followUp,
+}: {
+  id: string;
+  status: EnquiryStatusValue;
+  notes: string;
+  agents: { id: string; name: string }[];
+  assignedAgentId: string;
+  /** The listing's agent, suggested when nobody is assigned */
+  listingAgent?: { id: string; name: string };
+  /** A date input value, "" for none */
+  followUp: string;
+}) {
   const [state, action, pending] = useActionState<EnquiryFormState, FormData>(updateEnquiry, {});
   const fe = state.fieldErrors ?? {};
   return (
@@ -20,6 +38,26 @@ export function EnquiryUpdateForm({ id, status, notes }: { id: string; status: E
           ))}
         </select>
       </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Assigned to"
+          name="assignedAgentId"
+          error={fe.assignedAgentId}
+          hint={!assignedAgentId && listingAgent ? `The listing's agent is ${listingAgent.name}` : undefined}
+        >
+          <select {...controlProps("assignedAgentId", fe.assignedAgentId)} defaultValue={assignedAgentId}>
+            <option value="">Nobody yet</option>
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Follow up on" name="followUp" error={fe.followUp} hint="Pakistan date. Due ones show on the dashboard">
+          <input type="date" {...controlProps("followUp", fe.followUp)} defaultValue={followUp} />
+        </Field>
+      </div>
       <Field label="Notes" name="notes" error={fe.notes} hint="Only visible to the team">
         <textarea {...controlProps("notes", fe.notes)} defaultValue={notes} rows={4} maxLength={5000} />
       </Field>

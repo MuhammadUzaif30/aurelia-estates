@@ -136,12 +136,17 @@ model Enquiry {
   emailStatus     EmailStatus   @default(PENDING)
   emailError      String? // short SES error code/message, never message content
   autoReplySentAt DateTime? // at most one auto-reply per address per hour
+  /// CRM: who follows this up, and when. Both optional; never backfilled
+  assignedAgentId String?
+  assignedAgent   Agent?        @relation(fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  followUpAt      DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
   @@index([status, createdAt])
   @@index([email, autoReplySentAt])
   @@index([emailStatus])
+  @@index([followUpAt])
 }
 
 model Agent {
@@ -155,6 +160,7 @@ model Agent {
   photoUrl   String? // optional: public pages show a monogram without one
   position   Int        @default(0)
   properties Property[]
+  enquiries  Enquiry[]
 }
 
 model Testimonial {

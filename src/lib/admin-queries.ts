@@ -1,9 +1,10 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { INBOX_PAGE_SIZE, inboxOrderBy, type InboxQuery } from "@/lib/enquiry-schema";
+import { INBOX_PAGE_SIZE, inboxOrderBy, OPEN_ENQUIRY_STATUSES, type InboxQuery } from "@/lib/enquiry-schema";
 import { STALE_PENDING_MS } from "@/lib/mail-templates";
 import { publishProblems } from "@/lib/listing-schema";
 import { prisma } from "@/lib/prisma";
+import { emailKey, endOfKarachiDay, phoneKey } from "@/lib/crm";
 
 // Admin reads: uncached on purpose (admins must see their own writes, drafts included).
 // Callers must have passed requireAdmin() first.
@@ -116,6 +117,11 @@ export async function getListingFormOptions() {
   return { agents, areas: areas.map((a) => a.area).filter(Boolean), amenities };
 }
 
+/** Open leads whose follow-up day has come (today or earlier, in Pakistan). */
+export function followUpDueWhere(now: Date): Prisma.EnquiryWhereInput {
+  return { followUpAt: { lte: endOfKarachiDay(now) }, status: { in: [...OPEN_ENQUIRY_STATUSES] } };
+}
+
 export async function getInbox(query: InboxQuery, now: Date) {
   const search: Prisma.EnquiryWhereInput = query.q
     ? {
@@ -129,7 +135,8 @@ export async function getInbox(query: InboxQuery, now: Date) {
       }
     : {};
   const alert = query.alert ? alertProblemWhere(now) : {};
-  const where: Prisma.EnquiryWhereInput = { AND: [search, alert, query.status ? { status: query.status } : {}] };
+  const follow = query.follow ? followUpDueWhere(now) : {};
+  const where: Prisma.EnquiryWhereInput = { AND: [search, alert, follow, query.status ? { status: query.status } : {}] };
 
   const [total, rows, byStatus, alertProblems] = await Promise.all([
     prisma.enquiry.count({ where }),
@@ -147,10 +154,12 @@ export async function getInbox(query: InboxQuery, now: Date) {
         emailStatus: true,
         createdAt: true,
         updatedAt: true,
+        followUpAt: true,
+        assignedAgent: { select: { name: true } },
         property: { select: { title: true } },
       },
     }),
-    prisma.enquiry.groupBy({ by: ["status"], where: { AND: [search, alert] }, _count: { _all: true } }),
+    prisma.enquiry.groupBy({ by: ["status"], where: { AND: [search, alert, follow] }, _count: { _all: true } }),
     prisma.enquiry.count({ where: alertProblemWhere(now) }),
   ]);
 
@@ -161,8 +170,41 @@ export async function getInbox(query: InboxQuery, now: Date) {
 export async function getEnquiry(id: string) {
   return prisma.enquiry.findUnique({
     where: { id },
-    include: { property: { select: { id: true, title: true, slug: true, status: true, purpose: true, published: true } } },
+    include: {
+      property: {
+        select: { id: true, title: true, slug: true, status: true, purpose: true, published: true, agent: { select: { id: true, name: true } } },
+      },
+      assignedAgent: { select: { id: true, name: true } },
+    },
   });
+}
+
+/**
+ * The person's other enquiries, matched on email (any case) or the last 10 phone digits.
+ * Read only: repeats are listed and linked, never merged or deleted.
+ */
+export async function getRelatedEnquiries(e: { id: string; email: string; phone: string }) {
+  const phone = phoneKey(e.phone);
+  // Phone numbers are stored as typed, so compare digits only (a sequential scan over
+  // enquiries; fine at this size, an expression index if it ever isn't)
+  const ids = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Enquiry"
+    WHERE id <> ${e.id}
+      AND (lower(trim(email)) = ${emailKey(e.email)}
+           OR (${phone}::text IS NOT NULL AND right(regexp_replace(phone, '[^0-9]', '', 'g'), 10) = ${phone}))
+    ORDER BY "createdAt" DESC
+    LIMIT 50`;
+  if (ids.length === 0) return [];
+  return prisma.enquiry.findMany({
+    where: { id: { in: ids.map((r) => r.id) } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, createdAt: true, status: true, property: { select: { title: true } } },
+  });
+}
+
+/** Agents for the enquiry's "Assigned to" select. */
+export async function getAgentOptions() {
+  return prisma.agent.findMany({ orderBy: [{ position: "asc" }, { name: "asc" }], select: { id: true, name: true } });
 }
 
 export async function getAdminAgents() {
