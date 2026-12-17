@@ -14,3 +14,13 @@ Read these first, in every session:
 - Design: avoid the generic "AI template" look (stock fonts, glow effects, numbered "— 01 /" eyebrows, dashes in headings). Typefaces are Newsreader (display) and Jost (text).
 - Colours come from the role tokens (`canvas`, `surface`, `contrast`, `subtle`, `brand`); never hard-code a theme colour. Photo areas and the footer use `.on-dark`.
 - Before finishing UI work: `npx tsc --noEmit`, `npm run lint`, and check it in a real browser at phone (390px), tablet (820px) and desktop widths, in both themes.
+
+## Staging: "up" and "down"
+
+When the owner says "up" or "down", follow **[docs/RUNBOOK.md](docs/RUNBOOK.md)** step by step.
+
+- **Up** restores the newest `aurelia-staging-final-*` snapshot by default. A fresh, empty database only when the owner asks for one.
+- **Down** always goes through `infra/scripts/staging-down.sh`.
+- Show each plan and get the owner's OK before applying it, unless they pre-approved it with conditions that all hold. Staging stays up until they say "down".
+- Source `~/.config/aurelia/ses.env` only inside the command that needs it, and never print the addresses or the owner's IP.
+- Never delete a snapshot the owner hasn't named, and never touch the always-on stacks as part of this.

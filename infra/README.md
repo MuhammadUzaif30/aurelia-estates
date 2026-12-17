@@ -103,7 +103,7 @@ Both live in `envs/staging/persistent`, so they don't change between sessions.
 
 ## Staging sessions
 
-The ephemeral stack holds the network, the database, the app and the site's front door.
+The ephemeral stack holds the network, the database, the app and the site's front door. The step-by-step routine, with what to check at each point, is [docs/RUNBOOK.md](../docs/RUNBOOK.md).
 
 - **HTTPS at a `*.cloudfront.net` address**, with CloudFront's own certificate (`modules/site-cdn`). A custom domain is optional and off by default: set `site_domain` and `route53_zone_id`.
 - **One address only: yours.** The site's WAF runs AWS's managed rules, blocks `/api/health/db`, rate-limits each address (stricter for POSTs), then lets in only `TF_VAR_allowed_ingress_cidr`. Everyone else gets 403.
@@ -122,14 +122,16 @@ export TF_VAR_image_tag="$(aws ecr describe-images --repository-name aurelia-app
 # The SES addresses, as in "Media and email" above (for example from a chmod 600 file
 # outside the repository that exports TF_VAR_ses_from and TF_VAR_enquiry_notify_email)
 . ~/.config/aurelia/ses.env
-# Optional: the previous session's data
-# export TF_VAR_restore_db_from_snapshot=aurelia-staging-final-YYYYMMDD-hhmmss
+# The previous session's data: the newest final snapshot. Leave this out only for a fresh, empty database.
+export TF_VAR_restore_db_from_snapshot="$(aws rds describe-db-snapshots --snapshot-type manual \
+  --query "sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier,'aurelia-staging-final-') && Status=='available'],&SnapshotCreateTime)[-1].DBSnapshotIdentifier" \
+  --output text)"
 
 terraform -chdir=infra/envs/staging/ephemeral plan -out=up.tfplan   # review it
 terraform -chdir=infra/envs/staging/ephemeral apply up.tfplan        # about 15 to 25 minutes: RDS and CloudFront
 ```
 
-Then run the one-off tasks, in this order. Each one waits for its task and prints the task's log:
+With a fresh database, then run the one-off tasks, in this order. A restored one already has its users, schema and admin, so it needs only `migrate`, and only if there are newer migrations. Each one waits for its task and prints the task's log:
 
 ```sh
 infra/scripts/ecs-run.sh db-setup          # database users (safe to re-run; needed after a password rotation)
