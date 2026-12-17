@@ -129,8 +129,10 @@ test("the admin finds the enquiry, updates its status and notes, and marks the l
   // The message is shown as text, not markup
   await expect(detail.getByTestId("enquiry-message")).toContainText("<script>window.__pwned = 1</script>");
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
-  await expect(detail.getByRole("link", { name: email })).toHaveAttribute("href", new RegExp(`^mailto:${email}`));
-  await expect(detail.getByRole("link", { name: "Call 0300 1234567" })).toHaveAttribute("href", "tel:03001234567");
+  // The address and number are shown as text; the actions are buttons
+  await expect(detail).toContainText(`${email} · 0300 1234567`);
+  await expect(detail.getByRole("link", { name: "Email" })).toHaveAttribute("href", new RegExp(`^mailto:${email}`));
+  await expect(detail.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:03001234567");
   await expect(detail.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/923001234567");
   await expect(detail.getByText("Emailed")).toBeVisible();
 

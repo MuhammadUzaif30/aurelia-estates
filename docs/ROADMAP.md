@@ -261,7 +261,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
   The slug-presence TTLs (60 s and 10 s) bound that cache's staleness either way.
 - **Only `/api/health` is public.** Block `/api/health/db` at the ALB listener rule or the WAF; it is for internal deploy gates and compose only.
 
-## Admin review (in progress)
+## Admin review (done, awaiting review)
 
 An outside review of the admin, made from screenshots, was checked against the code and the data. Every finding is in four groups, each checked by the owner before the next starts. Branch `phase-7/admin-review`. The dev database was backed up first (`~/aurelia-backups/`).
 
@@ -291,8 +291,14 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Amenities** as checkboxes: common ones, the listing's own, all others in use, and custom ones; still a comma-separated field.
 - **Old web addresses redirect** (migration `slug_redirects`, additive: a `SlugRedirect` table). Renaming a live listing stores the old slug against the listing; the proxy returns a 308 to its current address, so chains never form. Only while the listing is live: a draft's old addresses are 404s. A listing that takes an old slug wins. The dev database was backed up before the migration.
 
+### Group D: features (done)
+- **Enquiry CRM** (migration `enquiry_crm`, additive: optional `Enquiry.assignedAgentId` (FK to Agent, ON DELETE SET NULL) and `Enquiry.followUpAt`, indexed; no backfill). The panel has "Assigned to" (it suggests the listing's agent), "Follow up on" (a Pakistan date stored as 09:00 PKT that day, `src/lib/crm.ts`), and Call / WhatsApp / Email buttons. "Other enquiries from this person" matches the same email (any case) or the same last 10 phone digits; it only lists and links them, nothing is merged or deleted. The inbox shows the agent and due or overdue follow-ups on open leads; `?follow=due` lists them. The dev database was backed up before the migration.
+- **Dashboard "Needs attention":** follow-ups due today or overdue (open leads only), new leads waiting more than a day, alert problems, live listings missing details, or a line saying nothing needs attention. Every latest enquiry shows its status. The Live listings and Drafts cards open filtered lists.
+- **Listings search:** title, sector, city or web address, plus Live/Draft, status, type and sale/rent filters, all in the URL (`src/lib/admin-listings-query.ts`; empty fields are left out, and it works without JavaScript). Cover thumbnails; cards on a phone instead of a table.
+
 ### Next
-- **Group D (features):** enquiry CRM (migration), dashboard "needs attention", listings search.
+- Test Moto as a free replacement for LocalStack before the trial ends on 14 January 2027 (see the README).
+- Rebase `phase-7/admin-review` onto `main` once PR #21 is merged, then open its PR.
 
 ## Next up: phases 7 and 8 on AWS
 
