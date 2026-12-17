@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import type { PropertyFilters } from "@/lib/filters";
+import { effectiveSort, orderByFor, type PropertyFilters } from "@/lib/filters";
 import { typeFields } from "@/lib/listing-schema";
 
 // All public reads are cached and tagged. Admin mutations call
@@ -54,14 +54,7 @@ export async function searchProperties(filters: PropertyFilters) {
     ];
   }
 
-  const orderBy: Prisma.PropertyOrderByWithRelationInput =
-    filters.sort === "price-asc"
-      ? { priceCents: "asc" }
-      : filters.sort === "price-desc"
-        ? { priceCents: "desc" }
-        : filters.sort === "size"
-          ? { areaSqft: "desc" }
-          : { createdAt: "desc" };
+  const orderBy = orderByFor(effectiveSort(filters)) as Prisma.PropertyOrderByWithRelationInput[];
 
   return prisma.property.findMany({ where, orderBy, include: cardInclude });
 }

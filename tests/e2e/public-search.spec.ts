@@ -7,7 +7,7 @@ import { db, uid } from "./helpers";
 
 type Criteria = { purpose?: "SALE" | "RENT"; type?: string; beds?: number; minPrice?: number; q?: string };
 
-async function expected(c: Criteria = {}, order: "newest" | "price-desc" = "newest") {
+async function expected(c: Criteria = {}, order: "newest" | "price-desc" | "plot" | "covered" = "newest") {
   const where = ["published = true"];
   const args: unknown[] = [];
   const arg = (v: unknown) => (args.push(v), `$${args.length}`);
@@ -16,7 +16,13 @@ async function expected(c: Criteria = {}, order: "newest" | "price-desc" = "newe
   if (c.beds) where.push(`bedrooms >= ${arg(c.beds)}`);
   if (c.minPrice) where.push(`"priceCents" >= ${arg(BigInt(c.minPrice) * 100n)}`);
   if (c.q) where.push(`(title ILIKE ${arg(`%${c.q}%`)} OR area ILIKE $${args.length} OR city ILIKE $${args.length})`);
-  const orderBy = order === "price-desc" ? `"priceCents" DESC` : `"createdAt" DESC`;
+  // The same rules as orderByFor in src/lib/filters.ts
+  const orderBy = {
+    newest: `"createdAt" DESC`,
+    "price-desc": `"priceCents" DESC, "createdAt" DESC`,
+    plot: `"landMarla" DESC NULLS LAST, "areaSqft" DESC, "createdAt" DESC`,
+    covered: `"areaSqft" DESC, "landMarla" DESC NULLS LAST, "createdAt" DESC`,
+  }[order];
   const { rows } = await db.query<{ title: string }>(`SELECT title FROM "Property" WHERE ${where.join(" AND ")} ORDER BY ${orderBy}`, args);
   return rows.map((r) => r.title);
 }
@@ -129,4 +135,33 @@ test("a draft listing never appears in search", async ({ page }) => {
   } finally {
     await db.query(`DELETE FROM "Property" WHERE title = $1`, [title]);
   }
+});
+
+test("size sorts: largest plot and largest covered area, never mixing marla and sq ft", async ({ page }) => {
+  await page.goto("/properties?purpose=SALE&sort=plot");
+  await expect(main(page).getByLabel("Sort")).toHaveValue("plot");
+  await expect(cardTitles(page)).toHaveText(await expected({ purpose: "SALE" }, "plot"));
+
+  await page.goto("/properties?purpose=SALE&sort=covered");
+  await expect(cardTitles(page)).toHaveText(await expected({ purpose: "SALE" }, "covered"));
+
+  // An old "Largest" link still works and means covered area
+  await page.goto("/properties?purpose=SALE&sort=size");
+  await expect(main(page).getByLabel("Sort")).toHaveValue("covered");
+
+  // Apartments have no plot: only covered area is offered, and choosing Plot drops it
+  await page.goto("/properties?type=APARTMENT&sort=covered");
+  const sortOptions = main(page).getByLabel("Sort").locator("option");
+  await expect(sortOptions).toHaveText(["Newest", "Price: high to low", "Price: low to high", "Largest covered area"]);
+  await main(page).getByLabel("Type").selectOption("PLOT");
+  await expect(page).toHaveURL(/type=PLOT/);
+  await expect(page).not.toHaveURL(/sort=/);
+  await expect(sortOptions).toHaveText(["Newest", "Price: high to low", "Price: low to high", "Largest plot"]);
+});
+
+test("rentals get monthly price steps", async ({ page }) => {
+  await page.goto("/properties?purpose=RENT");
+  await expect(main(page).getByLabel("Min price").locator("option")).toHaveText(["No min", "25,000", "50,000", "1 Lakh", "2 Lakh", "5 Lakh", "10 Lakh"]);
+  await page.goto("/properties?purpose=SALE");
+  await expect(main(page).getByLabel("Min price").locator("option").nth(1)).toHaveText("50 Lakh");
 });
