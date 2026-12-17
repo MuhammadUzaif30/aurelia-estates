@@ -151,6 +151,7 @@ test("a 2:1 panorama is accepted and the tour loads on the listing", AWS, async 
 
   // Remove deletes the stored panorama
   await page.goto(`/admin/listings/${listing.id}`);
+  page.once("dialog", (d) => d.accept()); // removing asks first
   await page.getByTestId("tour-manager").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("tour-manager").getByText("None yet.")).toBeVisible();
   await expect.poll(() => listKeys(`tours/${listing.id}/`)).toEqual([]);

@@ -126,7 +126,7 @@ export async function createDraft(page: Page, title: string) {
   await page.getByLabel("Latitude").fill("33.7290");
   await page.getByLabel("Longitude").fill("73.0753");
   await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page).toHaveURL(/\/admin\/listings\/[a-z0-9]+\?created=1$/);
+  await expect(page).toHaveURL(/\/admin\/listings\/[a-z0-9]+\?created=1#photos$/);
   const id = page.url().match(/listings\/([a-z0-9]+)/)![1];
   const slug = (await page.getByLabel("Web address").inputValue()).trim();
   return { id, slug };
