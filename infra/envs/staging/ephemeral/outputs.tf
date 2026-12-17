@@ -64,3 +64,8 @@ output "dashboard_url" {
 output "alarm_names" {
   value = module.monitoring.alarm_names
 }
+
+output "image_tag" {
+  description = "The commit this session's stack was brought up with; a repeated \"up\" uses it again."
+  value       = var.image_tag
+}

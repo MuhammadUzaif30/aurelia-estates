@@ -53,10 +53,14 @@ data "aws_iam_policy_document" "execution" {
     resources = ["${aws_cloudwatch_log_group.this.arn}:log-stream:${each.key}/*"]
   }
 
-  statement {
-    sid       = "ReadItsSecrets"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = distinct([for s in values(each.value.secrets) : s.arn if startswith(s.arn, "arn:aws:secretsmanager:")])
+  # Not for smoke, which has none (a statement without resources isn't valid)
+  dynamic "statement" {
+    for_each = length(each.value.secrets) > 0 ? [1] : []
+    content {
+      sid       = "ReadItsSecrets"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = distinct([for s in values(each.value.secrets) : s.arn if startswith(s.arn, "arn:aws:secretsmanager:")])
+    }
   }
 
   # SecureString parameters, encrypted with the account's default aws/ssm key

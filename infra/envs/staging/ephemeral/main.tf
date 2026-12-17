@@ -104,10 +104,11 @@ module "site_cdn" {
     aws.us_east_1 = aws.us_east_1
   }
 
-  name                  = "aurelia-staging"
-  alb_arn               = module.app.alb_arn
-  alb_dns_name          = module.app.alb_dns_name
-  allowed_ingress_cidrs = [var.allowed_ingress_cidr]
+  name         = "aurelia-staging"
+  alb_arn      = module.app.alb_arn
+  alb_dns_name = module.app.alb_dns_name
+  # The owner, and the VPC itself: the smoke test runs as an ECS task (ecs-run.sh smoke)
+  allowed_ingress_cidrs = [var.allowed_ingress_cidr, "${module.network.nat_public_ip}/32"]
   custom_domain         = var.site_domain
   certificate_arn       = one(module.site_certificate[*].certificate_arn)
   route53_zone_id       = var.route53_zone_id
@@ -214,4 +215,15 @@ module "monitoring" {
   db_instance_identifier  = module.postgres.identifier
   web_acl_name            = module.site_cdn.web_acl_name
   distribution_id         = module.site_cdn.distribution_id
+}
+
+# ── In case the teardown guard never runs: scale down after 6 hours, delete nothing ───
+module "backup_timer" {
+  source                   = "../../../modules/backup-timer"
+  name                     = "aurelia-staging"
+  region                   = var.region
+  cluster_name             = module.app.cluster_name
+  service_name             = module.app.service_name
+  db_instance_identifier   = module.postgres.identifier
+  permissions_boundary_arn = "arn:aws:iam::${var.account_id}:policy/aurelia-ci-boundary"
 }

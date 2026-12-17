@@ -6,6 +6,7 @@
 #   infra/scripts/ecs-run.sh migrate               prisma migrate deploy (as the migrator)
 #   infra/scripts/ecs-run.sh admin-bootstrap       the first admin, from the admin-bootstrap secret
 #   infra/scripts/ecs-run.sh admin-bootstrap --reset   a new password for that admin
+#   infra/scripts/ecs-run.sh smoke                 checks the running site through CloudFront
 #
 # Uses your AWS session (aws login) and the ephemeral stack's outputs, so run it after the
 # stack is applied. Tasks run in the private app subnets with the tools security group.
@@ -17,9 +18,9 @@ task="${1:-}"
 shift || true
 
 case "$task" in
-  db-setup | migrate) [[ $# -eq 0 ]] || { echo "$task takes no options" >&2; exit 2; } ;;
+  db-setup | migrate | smoke) [[ $# -eq 0 ]] || { echo "$task takes no options" >&2; exit 2; } ;;
   admin-bootstrap) [[ $# -eq 0 || "$*" == "--reset" ]] || { echo "admin-bootstrap takes only --reset" >&2; exit 2; } ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
 
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
