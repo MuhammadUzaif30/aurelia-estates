@@ -86,9 +86,14 @@ owners=$(as_user aurelia_admin "$MASTER_PW" \
 [[ "$owners" == aurelia_migrator ]] || fail "tables owned by: $owners"
 ok "every table is owned by aurelia_migrator"
 
+# Like docker-smoke.sh: the production image in local-stack mode, so the startup delivery
+# checks (an https SITE_URL, a real SES sender) don't apply to this throwaway run. The
+# endpoint is never called.
+local_mode=(-e APP_ENV=local -e AWS_ENDPOINT_URL=http://127.0.0.1:1)
+
 echo "== admin:bootstrap as the app user"
 APP_URL="postgresql://aurelia_app:$APP_PW@$DB:5432/aurelia?schema=public"
-out=$(tools -e "DATABASE_URL=$APP_URL" -e SESSION_SECRET=smoke-session-secret-0123456789abcdef0123 \
+out=$(tools -e "DATABASE_URL=$APP_URL" "${local_mode[@]}" -e SESSION_SECRET=smoke-session-secret-0123456789abcdef0123 \
   -e IP_HASH_SALT=smoke-ip-hash-salt-0123 -e SEED_ADMIN_EMAIL=owner@example.com -e "SEED_ADMIN_PASSWORD=$ADMIN_PW" \
   "$TOOLS_IMAGE" tsx scripts/admin-bootstrap.ts 2>&1) || { echo "$out"; fail "admin:bootstrap"; }
 ok "$(echo "$out" | tail -1)"
@@ -109,7 +114,7 @@ as_user aurelia_migrator "$MIGRATOR_PW" "DROP TABLE later_table"
 
 echo "== the app as aurelia_app"
 docker run -d --name "$APP" --network "$NET" --read-only --cap-drop ALL \
-  --security-opt no-new-privileges:true -e "DATABASE_URL=$APP_URL" \
+  --security-opt no-new-privileges:true -e "DATABASE_URL=$APP_URL" "${local_mode[@]}" \
   -e SESSION_SECRET=smoke-session-secret-0123456789abcdef0123 -e IP_HASH_SALT=smoke-ip-hash-salt-0123 \
   -e SITE_URL=http://127.0.0.1:3000 "$APP_IMAGE" >/dev/null
 for _ in $(seq 1 60); do

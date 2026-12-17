@@ -15,6 +15,8 @@ locals {
     DB_PASSWORD = { arn = var.secret_arns.db_app, key = "password" }
   }
 
+  # Every task: the database, and the settings the app's startup check (parseEnv) needs.
+  # admin-bootstrap runs that check too, so it gets SITE_URL and APP_ENV as well.
   db_env = {
     DB_HOST = var.db.host
     DB_PORT = tostring(var.db.port)
@@ -22,6 +24,11 @@ locals {
     # DB_TLS_CA is set by both images (the RDS CA bundle)
     AWS_REGION = var.region
     NODE_ENV   = "production"
+    # staging: starts on plain http and without an SES sender, logging
+    # startup.delivery_not_ready, until CloudFront (https) and SES arrive in 8d. Unset
+    # would mean production, which refuses both. Never "local" on AWS.
+    APP_ENV  = "staging"
+    SITE_URL = "http://${aws_lb.this.dns_name}"
   }
 
   families = {
@@ -30,7 +37,6 @@ locals {
       command = null
       secrets = merge(local.app_secrets, local.as_app_user)
       environment = merge(local.db_env, {
-        SITE_URL         = "http://${aws_lb.this.dns_name}"
         TRUST_PROXY_HOPS = "1" # the load balancer
         S3_BUCKET        = var.media_bucket.name
         LOG_LEVEL        = "info"
