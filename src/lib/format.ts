@@ -96,3 +96,16 @@ export function formatDateTimeShort(date: Date): string {
 export function formatDateTime(date: Date): string {
   return dateTimeMedium.format(date);
 }
+
+const dayKey = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: BUSINESS_TIME_ZONE });
+const dateMedium = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: BUSINESS_TIME_ZONE });
+
+/** The Pakistan calendar day of an instant, "2026-12-17": for date inputs and day comparisons. */
+export function karachiDay(date: Date): string {
+  return dayKey.format(date);
+}
+
+/** "Thu, 17 Dec 2026" in Pakistan time, for dates without a time (follow-ups). */
+export function formatDate(date: Date): string {
+  return dateMedium.format(date);
+}

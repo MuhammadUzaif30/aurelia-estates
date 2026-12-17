@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { followUpFromInput } from "@/lib/crm";
 
 // Enquiry inbox: statuses, filters and the update form. Pure, so it is unit-tested.
 
@@ -25,6 +26,8 @@ export function parseInboxQuery(sp: Record<string, string | string[] | undefined
   return {
     /** "problem": leads whose team alert failed or is stuck (see alertProblem). */
     alert: one(sp.alert) === "problem" ? ("problem" as const) : undefined,
+    /** "due": open leads whose follow-up is today or earlier (Pakistan time) */
+    follow: one(sp.follow) === "due" ? ("due" as const) : undefined,
     status: (ENQUIRY_STATUSES as readonly string[]).includes(status) ? (status as EnquiryStatusValue) : undefined,
     q: one(sp.q).trim().slice(0, 100),
     page: Number.isFinite(page) && page > 0 ? Math.min(page, 10_000) : 1,
@@ -50,12 +53,16 @@ export function inboxHref(q: InboxQuery, patch: Partial<InboxQuery> = {}): strin
   const params = new URLSearchParams();
   if (next.status) params.set("status", next.status);
   if (next.alert) params.set("alert", next.alert);
+  if (next.follow) params.set("follow", next.follow);
   if (next.q) params.set("q", next.q);
   if (next.page > 1) params.set("page", String(next.page));
   if (next.id) params.set("id", next.id);
   const s = params.toString();
   return `/admin/enquiries${s ? `?${s}` : ""}`;
 }
+
+/** Closed leads need no follow-up, whatever date is left on them. */
+export const OPEN_ENQUIRY_STATUSES = ENQUIRY_STATUSES.filter((s) => s !== "CLOSED_WON" && s !== "CLOSED_LOST");
 
 export const updateEnquirySchema = z.object({
   id: z.cuid(),
@@ -64,6 +71,21 @@ export const updateEnquirySchema = z.object({
     .string()
     .max(5000, "Notes can be up to 5,000 characters")
     .transform((v) => v.trim() || null),
+  /** "" = nobody */
+  assignedAgentId: z
+    .union([z.literal(""), z.cuid("Choose an agent from the list")])
+    .default("")
+    .transform((v) => v || null),
+  /** A date input's value; "" clears the follow-up */
+  followUp: z
+    .string()
+    .default("")
+    .transform((v, ctx) => {
+      if (!v.trim()) return null;
+      const d = followUpFromInput(v.trim());
+      if (!d) ctx.addIssue({ code: "custom", message: "Use a date, like 20/12/2026" });
+      return d;
+    }),
 });
 
 /** Property statuses an admin can set from an enquiry (closing a deal, or reopening). */
