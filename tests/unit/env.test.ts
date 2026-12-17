@@ -21,6 +21,20 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ NODE_ENV: "development" })).toThrow(/DATABASE_URL/);
   });
 
+  it("builds DATABASE_URL from the DB_* settings (AWS)", () => {
+    const env = parseEnv({
+      DB_HOST: "db.example.internal",
+      DB_NAME: "aurelia",
+      DB_USER: "aurelia_app",
+      DB_PASSWORD: "s3cr:t@",
+      DB_TLS_CA: "/app/certs/rds-ca-bundle.pem",
+    });
+    const url = new URL(env.DATABASE_URL);
+    expect(url.hostname).toBe("db.example.internal");
+    expect(url.searchParams.get("sslmode")).toBe("verify-full");
+    expect(() => parseEnv({ DB_HOST: "db.example.internal" })).toThrow(/Invalid environment:[\s\S]*DB_NAME/);
+  });
+
   it("requires strong secrets in production", () => {
     expect(() => parseEnv({ ...DB, NODE_ENV: "production" })).toThrow(/SESSION_SECRET/);
     expect(() => parseEnv({ ...DB, NODE_ENV: "production", SESSION_SECRET: "short", IP_HASH_SALT: "s".repeat(16) })).toThrow(

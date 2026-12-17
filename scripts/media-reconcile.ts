@@ -13,6 +13,7 @@ import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/c
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { findOrphans, keyFromUrl, MANAGED_PREFIXES, type StoredObject } from "../src/lib/media-orphans";
+import { resolveDatabaseUrl } from "../src/lib/database-url";
 import { DEFAULT_AWS_REGION } from "../src/lib/env-schema";
 
 const apply = process.argv.includes("--apply");
@@ -28,7 +29,7 @@ const s3 = new S3Client({
   region: process.env.AWS_REGION || DEFAULT_AWS_REGION,
   ...(process.env.AWS_ENDPOINT_URL ? { endpoint: process.env.AWS_ENDPOINT_URL, forcePathStyle: true } : {}),
 });
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: resolveDatabaseUrl(process.env, "node-pg") }) });
 
 async function listAll(): Promise<StoredObject[]> {
   const out: StoredObject[] = [];

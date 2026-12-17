@@ -1,11 +1,12 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
+import { resolveDatabaseUrl } from "../src/lib/database-url";
 import { hashPassword } from "../src/lib/password";
 import { seedAdminPassword } from "../src/lib/seed-guard";
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
+  adapter: new PrismaPg({ connectionString: resolveDatabaseUrl(process.env, "node-pg") }),
 });
 
 const img = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=2000&q=80`;
