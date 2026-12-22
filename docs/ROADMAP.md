@@ -424,7 +424,7 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
   - `staging-up`, `staging-down` and the hourly `staging-guard`, using the `aurelia-gha-staging` role and a plan check;
   - `deploy-staging`: blue/green with ECS itself rather than CodeDeploy, as AWS recommends;
   - prod: described in [PROD.md](PROD.md), not built (no domain, and about $150 to $250 a month);
-  - left: cut `aurelia-gha-apply` down to image pushes once the staging role is proven.
+  - `aurelia-gha-apply` only pushes images, from `main`; it lost its access to the Terraform state once the staging role had done a full up and down.
 - **10. Stretch:** EKS + Helm + ArgoCD + Prometheus/Grafana.
 - **11. README:** architecture diagram, cost breakdown and screenshots.
 

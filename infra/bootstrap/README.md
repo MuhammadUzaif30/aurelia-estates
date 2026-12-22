@@ -2,12 +2,12 @@
 
 This is the always-on foundation the other stacks build on.
 - **Terraform state:** a versioned, KMS-encrypted S3 bucket with S3-native locking.
-- **CI access to AWS without keys:** the GitHub OIDC provider, a read-only `aurelia-gha-plan` role and an `aurelia-gha-apply` role. Both sit under the `aurelia-ci-boundary` permissions boundary.
+- **CI access to AWS without keys:** the GitHub OIDC provider, a read-only `aurelia-gha-plan` role, an `aurelia-gha-apply` role that only pushes images, and an `aurelia-gha-staging` role for the ephemeral stack. All sit under the `aurelia-ci-boundary` permissions boundary.
 - **Cost alarms:** the `aurelia-monthly` budget and a cost anomaly monitor.
 
 It runs in account `525954222038` (`allowed_account_ids` refuses any other) and region `ap-southeast-2`. It costs about $1–2 a month, mostly the KMS key.
 
-**Only the owner applies this stack, from their own machine.** It creates the roles CI uses, so CI can't apply it, and the boundary forbids CI from changing them. Phase 8 adds the apply role's per-module permissions here, too.
+**Only the owner applies this stack, from their own machine.** It creates the roles CI uses, so CI can't apply it, and the boundary forbids CI from changing them.
 
 ## Credentials
 
@@ -79,6 +79,7 @@ GitHub sends this repository's subject in its immutable form, `repo:MuhammadUzai
 | Role | Trusted GitHub subjects |
 | --- | --- |
 | `aurelia-gha-plan` | pull requests and `main` |
-| `aurelia-gha-apply` | `main`, and the `staging` and `prod` environments; never a pull request |
+| `aurelia-gha-apply` | `main` only; never a pull request or an environment |
+| `aurelia-gha-staging` | the `staging` environment, which accepts only `main` |
 
-The `oidc` job in `terraform.yml` checks both on every same-repository pull request. The `AWS whoami` workflow (run by hand from main) assumes each role.
+The `oidc` job in `terraform.yml` checks the first two on every same-repository pull request. The `AWS whoami` workflow (run by hand from main) assumes the same two.
