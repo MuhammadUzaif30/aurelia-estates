@@ -6,26 +6,48 @@ name: Staging guard
 # To keep a session longer, set a time at most 24 hours ahead (it doesn't lift the limit on
 # spending):   gh variable set STAGING_KEEP_UNTIL --body 2026-12-31T18:00:00Z
 #
+# Two things start it. The schedule below is best effort: GitHub has run this repository's
+# schedules hours late, or not at all. So "Staging up" also starts it with "wait" on: that
+# run waits an hour (the wait timer of the staging-clock environment, which uses no runner),
+# checks, and starts the next one, until staging is down.
+#
 # GitHub turns scheduled workflows off after 60 days without activity in a public
 # repository, so "Staging up" refuses to start while this one is off.
 on:
   schedule:
     - cron: "23 * * * *" # not on the hour, when GitHub is busiest
   workflow_dispatch:
+    inputs:
+      wait:
+        description: Check in an hour, and every hour until staging is down
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  wait:
+    name: Wait an hour
+    if: inputs.wait && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging-clock
+    permissions: {}
+    steps:
+      - run: date -u
+
   check:
     name: Up too long?
-    if: github.ref == 'refs/heads/main'
+    needs: wait
+    if: ${{ !cancelled() && needs.wait.result != 'failure' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       id-token: write
     outputs:
+      up: ${{ steps.guard.outputs.up }}
       teardown: ${{ steps.guard.outputs.teardown }}
       reason: ${{ steps.guard.outputs.reason }}
     steps:
@@ -50,7 +72,7 @@ jobs:
   teardown:
     name: Teardown
     needs: check
-    if: needs.check.outputs.teardown == 'true'
+    if: ${{ !cancelled() && needs.check.outputs.teardown == 'true' }}
     permissions:
       contents: read
       id-token: write
@@ -58,3 +80,21 @@ jobs:
     with:
       confirm: down
       reason: ${{ needs.check.outputs.reason }}
+
+  # Also after a failed check or teardown: staging may still be up
+  again:
+    name: Check again in an hour
+    needs: [check, teardown]
+    if: >-
+      ${{ !cancelled() && inputs.wait && needs.check.result != 'skipped'
+      && needs.check.outputs.up != 'false' && needs.teardown.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # start the next run
+    steps:
+      - uses: actions/checkout@v5
+      - run: infra/scripts/staging-clock.sh start
+        env:
+          GH_TOKEN: ${{ github.token }}

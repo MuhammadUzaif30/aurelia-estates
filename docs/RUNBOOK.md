@@ -31,6 +31,7 @@ For one run only, "Staging up" also takes it as the `allowed_ip` input, which it
 
 - **Plan check** (`infra/scripts/plan-gate.mjs`): "up" may only create, with the database from the chosen snapshot. On a running staging it may only change the WAF's address list. "Down" may only destroy, and exactly what Terraform's state holds. Anything else stops before AWS is touched.
 - **Guard** (`staging-guard.yml`, every hour): takes staging down, with a snapshot, after 4 hours or once the month's usage reaches $15. The extension doesn't lift the $15. "Staging up" refuses to start while the guard is off; GitHub turns scheduled workflows off after 60 days without activity (`gh workflow enable staging-guard.yml`).
+- **What starts the guard:** "Staging up" starts an hourly chain of guard runs that ends once staging is down. A waiting run shows as "Waiting" under Actions; leave it. GitHub's own schedule also starts the guard, but it can be hours late. The hour is the wait timer of the `staging-clock` environment (60 minutes, `main` only), and "Staging up" refuses to start without it.
 - **Backup timers** inside AWS, 6 hours after the start, in case the guard never ran: the app goes to zero tasks and the database stops. Nothing is deleted, and the NAT gateway keeps costing. **AWS starts a stopped database again after 7 days,** so still run "down".
 - **Migrations:** "up" runs any that are newer than the snapshot; the snapshot itself is the way back. A deploy takes a snapshot first (`aurelia-staging-premigrate-…`).
 
