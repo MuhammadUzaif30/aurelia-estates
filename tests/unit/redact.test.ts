@@ -12,7 +12,7 @@ describe("redact", () => {
     expect(redact('addresses = ["203.0.113.9/32"]')).toBe('addresses = ["<ip>"]');
   });
   it("keeps what helps debugging", () => {
-    const line = "Apply complete! 10.20.0.0/16 127.0.0.1:3000 terraform 1.17.3 arn:aws:ecs:ap-southeast-2:525954222038:cluster/aurelia-staging";
+    const line = "Apply complete! 10.20.0.0/16 127.0.0.1:3000 terraform 1.17.3 arn:aws:ecs:ap-southeast-2:123456789012:cluster/aurelia-staging";
     expect(redact(line)).toBe(line);
   });
 });

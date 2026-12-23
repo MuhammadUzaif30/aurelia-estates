@@ -1,6 +1,6 @@
 # Infrastructure (Terraform)
 
-All stacks run in account `525954222038`, region `ap-southeast-2`. Each stack refuses any other account. State lives in `aurelia-tfstate-525954222038-ap-southeast-2`: KMS-encrypted, with S3-native locking.
+All stacks run in one AWS account, region `ap-southeast-2`. Each stack refuses any other account (`account_id` in its `variables.tf`). State lives in `aurelia-tfstate-<account ID>-ap-southeast-2`: KMS-encrypted, with S3-native locking.
 
 | Stack | State key | What it holds | Lifetime |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ To push by hand with your own `aws login` session (for example before the workfl
 
 ```sh
 SHA=$(git rev-parse HEAD)   # a clean checkout of the commit you want
-REG=525954222038.dkr.ecr.ap-southeast-2.amazonaws.com
+REG=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.ap-southeast-2.amazonaws.com
 aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin "$REG"
 for t in runner:aurelia-app tools:aurelia-tools; do
   docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
@@ -122,11 +122,11 @@ AWS emails a confirmation link for each subscription; nothing arrives until it's
 
 **The alarms and the dashboard** belong to the ephemeral stack (`modules/monitoring`), so they come and go with each session. There are eleven alarms on the app, the load balancer and the database, and they email only when something goes wrong, not when it recovers. CloudFront and the WAF are on the dashboard but have no alarms: those would have to be in `us-east-1`, where the organization's policy denies them.
 
-**CloudTrail** records management events from every region in `aurelia-cloudtrail-525954222038-ap-southeast-2`, for a year. It covers the whole account, the other project's activity included. To check that no log file was changed:
+**CloudTrail** records management events from every region in `aurelia-cloudtrail-<account ID>-ap-southeast-2`, for a year. It covers the whole account, the other project's activity included. To check that no log file was changed:
 
 ```sh
 aws cloudtrail validate-logs --start-time 2026-12-18T00:00:00Z \
-  --trail-arn arn:aws:cloudtrail:ap-southeast-2:525954222038:trail/aurelia-account
+  --trail-arn "arn:aws:cloudtrail:ap-southeast-2:$(aws sts get-caller-identity --query Account --output text):trail/aurelia-account"
 ```
 
 ## Staging sessions
