@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e built, to be tested in the next staging session)_
+_Last updated: 2026-12-23 (phases 1 to 9 and the admin review done; staging is down between sessions)_
 
 ## Status at a glance
 
@@ -21,8 +21,8 @@ _Last updated: 2026-12-17 (phases 1 to 7, the admin review and 8a–8d done; 8e 
 | 6 | Tests, Dockerfile, health endpoint | ✅ Done: 6a and 6b merged (PRs #12, #17) plus a wrap-up PR |
 | — | Admin review (from a screenshot review of the admin) | ✅ Groups A–D done; PR from `phase-7/admin-review-integrated` (see [ADMIN-REVIEW.md](ADMIN-REVIEW.md)) |
 | 7 | Terraform bootstrap | ✅ Done, region ap-southeast-2 |
-| 8 | Terraform modules (AWS infrastructure) | 🟦 8a–8d built and tested on staging; 8e built, with its alarms and dashboard to apply and test at the next "up" |
-| 9 | GitHub Actions CI/CD | 🟦 Built: up, down, guard and blue/green deploys ([PLAN-9.md](PLAN-9.md)); first live session to finish. Prod is described, not built ([PROD.md](PROD.md)) |
+| 8 | Terraform modules (AWS infrastructure) | ✅ Done: 8a–8e built and tested on staging (last session 2026-12-22) |
+| 9 | GitHub Actions CI/CD | ✅ Done: up, down, guard and blue/green deploys with automatic rollback, all proven live ([PLAN-9.md](PLAN-9.md)). Prod is described, not built ([PROD.md](PROD.md)) |
 | 10 | Stretch: EKS, Helm, ArgoCD, Prometheus/Grafana | ⬜ Optional |
 | 11 | README: architecture, costs, screenshots | ⬜ To do |
 
@@ -297,10 +297,25 @@ An outside review of the admin, made from screenshots, was checked against the c
 - What phase 8 must set for the app, and the media CORS change for the 360° viewer: [HANDOFF-PHASE-8.md](HANDOFF-PHASE-8.md).
 - Test Moto as a free replacement for LocalStack before the trial ends on 14 January 2027 (see the README).
 
-## Next up: phases 7 and 8 on AWS
+### Staging session of 2026-12-22 (closes phases 8 and 9)
+- **Proven live:** "Staging up" from a snapshot, sign-in, photo upload, the 360° viewer, enquiry alert and auto-reply, bounce report, alarm email, and the dashboard.
+- **Rollback:** a version that failed its health checks was rolled back by ECS on its own in about 8 minutes. All 264 visitor requests made meanwhile succeeded.
+- **Guard:** it took staging down by itself after 4 hours, kept a final snapshot and left nothing running.
+- **Not tested live:** the smoke-test gate stopping a version that is healthy but serves broken pages.
+
+**For later, not blocking:**
+- **Email from a Gmail address:** the site sends as a Gmail address through SES, so messages can't pass Gmail's own sender checks and may land in spam. The fix is a custom domain with SPF, DKIM and DMARC.
+- **Before any prod:** a form left open during a blue/green switch can fail when it's sent.
+- Issue #9: a listing page is stale on the first load after an edit.
+- On desktop, the tops of the capitals in a listing's title are slightly clipped: the text reveal's mask is as tall as the line, which is set tighter than the letters.
+
+## Next up: phase 11, the README
+Architecture, costs and screenshots. Phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
+
+## Plan for phases 7 and 8 on AWS (done)
 
 ### Account and regions (checked 2026-12-17)
-- **Account:** Minimum Delightful Product (`525954222038`), a member of AWS Organization `o-cvqkyfbmxi`. Its service control policy `p-fai3d5au` denies S3, EC2/VPC, ECR, ECS, RDS, SES, SNS, Secrets Manager, CloudTrail and GuardDuty in `ap-south-1`, `us-east-1`, `us-west-2`, `eu-west-1` and `me-central-1`.
+- **Account:** Minimum Delightful Product (its ID is the `account_id` default in each stack's `variables.tf`), a member of AWS Organization `o-cvqkyfbmxi`. Its service control policy `p-fai3d5au` denies S3, EC2/VPC, ECR, ECS, RDS, SES, SNS, Secrets Manager, CloudTrail and GuardDuty in `ap-south-1`, `us-east-1`, `us-west-2`, `eu-west-1` and `me-central-1`.
 - **`ap-southeast-2` (Sydney) allows all of them.** Confirmed with:
     - a real `create-vpc --dry-run`;
     - read-only calls to every service;
@@ -314,7 +329,7 @@ An outside review of the admin, made from screenshots, was checked against the c
 ### Phase 7: Terraform bootstrap (`infra/bootstrap/`)
 The always-on, nearly free layer the rest builds on: state, keyless CI access, and cost alarms.
 - **Tooling:** Terraform `~> 1.17` (1.17.3 locally), AWS provider `~> 6.75` with a `us_east_1` alias. `default_tags`: `Project = aurelia`, `ManagedBy = terraform`, `Stack = bootstrap`. The lock file is committed.
-- **State bucket** `aurelia-tfstate-525954222038-ap-southeast-2`:
+- **State bucket** `aurelia-tfstate-<account ID>-ap-southeast-2`:
     - versioning;
     - SSE-KMS with a customer-managed key (rotation on, about $1 a month) and a bucket key, since state will hold database credentials;
     - block public access, ownership enforced, and a bucket policy that denies non-TLS requests;
@@ -418,13 +433,13 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
 6. **The two existing EC2 instances in Sydney are off limits.** No module may import, modify or destroy them, and the default VPC is left as is.
 
 ## Later phases
-- **8. Terraform modules:** planned in detail under "Next up: phases 7 and 8 on AWS" above.
+- **8. Terraform modules:** planned in detail under "Plan for phases 7 and 8 on AWS" above.
 - **9. GitHub Actions:**
   - CI: lint, types, tests, checkov, tflint, Trivy (done in phases 6 to 8);
   - `staging-up`, `staging-down` and the hourly `staging-guard`, using the `aurelia-gha-staging` role and a plan check;
   - `deploy-staging`: blue/green with ECS itself rather than CodeDeploy, as AWS recommends;
   - prod: described in [PROD.md](PROD.md), not built (no domain, and about $150 to $250 a month);
-  - left: cut `aurelia-gha-apply` down to image pushes once the staging role is proven.
+  - `aurelia-gha-apply` only pushes images, from `main`; it lost its access to the Terraform state once the staging role had done a full up and down.
 - **10. Stretch:** EKS + Helm + ArgoCD + Prometheus/Grafana.
 - **11. README:** architecture diagram, cost breakdown and screenshots.
 

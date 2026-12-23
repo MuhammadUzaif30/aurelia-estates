@@ -130,6 +130,24 @@ data "aws_iam_policy_document" "staging_network" {
     actions   = ["ec2:DisassociateAddress"]
     resources = ["${local.arn}:ec2:${local.sydney}:network-interface/*"]
   }
+  # Deleting the NAT gateway can release its address just before Terraform does. AWS then
+  # checks the call against "*/*", with no resource and no tag to match, and refuses it.
+  statement {
+    sid       = "AddressAlreadyReleased"
+    actions   = ["ec2:DisassociateAddress"]
+    resources = ["${local.arn}:ec2:${local.sydney}:*/*"]
+  }
+  statement {
+    sid       = "NeverAnotherProjectsAddress"
+    effect    = "Deny"
+    actions   = ["ec2:DisassociateAddress", "ec2:ReleaseAddress"]
+    resources = ["${local.arn}:ec2:${local.sydney}:elastic-ip/*"]
+    condition {
+      test     = "StringNotEquals" # also true when there's no tag
+      variable = "aws:ResourceTag/Project"
+      values   = ["aurelia"]
+    }
+  }
   statement {
     sid       = "NeverTheDefaultVpc"
     effect    = "Deny"
