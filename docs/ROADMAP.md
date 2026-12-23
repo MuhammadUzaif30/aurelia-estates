@@ -303,10 +303,13 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Guard:** it took staging down by itself after 4 hours, kept a final snapshot and left nothing running.
 - **Not tested live:** the smoke-test gate stopping a version that is healthy but serves broken pages.
 
+### Wrap-up of 2026-12-23
+- **Listing titles** are no longer cut off at the top: the text reveal's mask now reaches past the line. `listing-title.spec.ts` guards it.
+- **Issue #9 fixed for one app task.** Next stamps a cached page when it's written, not when its render began. A page being loaded during an admin's save could keep the old content, on every load, until the next edit or for up to an hour. Listing and advisor pages now render per request from the cached data (about 20 ms locally). `cache-freshness.spec.ts` saves while visitors load the pages. Several tasks still need one of the options under "Carried into phase 8".
+
 **For later, not blocking:**
 - **Email from a Gmail address:** the site sends as a Gmail address through SES, so messages can't pass Gmail's own sender checks and may land in spam. The fix is a custom domain with SPF, DKIM and DMARC.
 - **Before any prod:** a form left open during a blue/green switch can fail when it's sent.
-- Issue #9: a listing page is stale on the first load after an edit.
 
 ## Next up: phase 11, the README
 Architecture, costs and screenshots. Phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
