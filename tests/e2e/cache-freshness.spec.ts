@@ -5,11 +5,10 @@ import { db, signInAsAdmin, uid } from "./helpers";
 // visitor was loading the same page during the save. `request` is that other visitor: no
 // cookies and no client cache.
 
-/** The page's own HTML, without the data scripts that repeat the content. */
 async function visit(request: APIRequestContext, path: string) {
   const res = await request.get(path);
   expect(res.status(), path).toBe(200);
-  return (await res.text()).replace(/<script\b[\s\S]*?<\/script>/g, "");
+  return res.text();
 }
 
 async function save(page: Page, form: string, field: string, value: string) {
