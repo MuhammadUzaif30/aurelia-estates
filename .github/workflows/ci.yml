@@ -116,7 +116,7 @@ jobs:
     # job (a slow Ubuntu mirror once took 9 minutes). Keep the tag in step with
     # @playwright/test; the setup action checks that they match.
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
 
     services:
@@ -133,7 +133,7 @@ jobs:
     env:
       # Inside a container job the service is reached by its name
       DATABASE_URL: postgresql://aurelia:aurelia@postgres:5432/aurelia?schema=public
-      PLAYWRIGHT_IMAGE_VERSION: 1.66.0
+      PLAYWRIGHT_IMAGE_VERSION: 1.66.1
       # Throwaway CI-only values, not secrets
       SESSION_SECRET: ci-only-session-secret-0123456789abcdef
       IP_HASH_SALT: ci-only-ip-hash-salt
