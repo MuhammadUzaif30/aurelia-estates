@@ -8,6 +8,13 @@ import { usePreloaded } from "./preloader";
 type Base = { children: ReactNode; className?: string; delay?: number };
 
 /**
+ * How far a line's mask reaches past the line box. Headlines are set with
+ * less line height than Newsreader's letters need, so a mask the size of the line would
+ * cut off the tops of the capitals (and a serif at the edge).
+ */
+const MASK_OVERHANG = "0.25em";
+
+/**
  * Kinetic headline: splits text into masked lines + words (or chars) and lets
  * them rise into place. `immediate` plays on mount (hero), otherwise on scroll.
  * The text is fully rendered on the server, so it's readable without JS and
@@ -40,9 +47,13 @@ export function SplitReveal({
         autoSplit: true,
         onSplit(self) {
           const targets = by === "chars" ? self.chars : by === "words" ? self.words : self.lines;
+          // clip-path instead of the masks' own overflow: it can reach past the box without
+          // changing the layout
+          gsap.set(self.masks, { overflow: "visible", clipPath: `inset(-${MASK_OVERHANG})` });
           el.classList.remove("reveal-pending");
           return gsap.from(targets, {
-            yPercent: 115,
+            // Far enough to start below the overhang too
+            yPercent: 150,
             rotate: by === "lines" ? 0 : 4,
             duration: 1.4,
             stagger: by === "chars" ? 0.025 : 0.06,
