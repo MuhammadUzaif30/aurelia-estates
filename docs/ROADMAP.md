@@ -307,7 +307,6 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Email from a Gmail address:** the site sends as a Gmail address through SES, so messages can't pass Gmail's own sender checks and may land in spam. The fix is a custom domain with SPF, DKIM and DMARC.
 - **Before any prod:** a form left open during a blue/green switch can fail when it's sent.
 - Issue #9: a listing page is stale on the first load after an edit.
-- On desktop, the tops of the capitals in a listing's title are slightly clipped: the text reveal's mask is as tall as the line, which is set tighter than the letters.
 
 ## Next up: phase 11, the README
 Architecture, costs and screenshots. Phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
