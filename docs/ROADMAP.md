@@ -4,7 +4,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Scope:** property listings only; listings are managed by admins. There are no buyer accounts and no payments. Leads come in through enquiry forms.
 
-**Rule for every commit:** no AI co-author trailers; the README credits the tools used (see [CLAUDE.md](../CLAUDE.md)).
+**Rule for every commit:** no AI co-author trailers; the README credits the tools used.
 
 _Last updated: 2026-12-25 (phases 1 to 9, 11 and the admin review done; phase 10 is optional; staging is down between sessions)_
 
