@@ -52,6 +52,7 @@ next-env.d.ts
 # AI-agent skill folders (local tooling, installed by Prisma)
 /.agents/
 /.claude/
+/CLAUDE.md
 /.windsurf/
 /skills-lock.json
 
