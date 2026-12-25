@@ -8,6 +8,13 @@ updates:
       # One PR for routine updates; majors arrive one by one so they can be reviewed
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # eslint-config-next accepts TypeScript only below 6.1, so npm ci fails with 7
+      - dependency-name: typescript
+        versions: [">=6"]
+      # The app runs on Node 22; newer types would allow APIs it doesn't have
+      - dependency-name: "@types/node"
+        versions: [">=23"]
 
   - package-ecosystem: github-actions
     directory: /
