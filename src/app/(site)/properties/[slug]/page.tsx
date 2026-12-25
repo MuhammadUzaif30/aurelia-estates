@@ -12,9 +12,15 @@ import { PropertyDetail } from "@/components/property/property-detail";
 import { toCardView } from "@/lib/view-models";
 import { BUILD_PLACEHOLDER_SLUG } from "@/lib/build-placeholder";
 
+// Rendered per request, from the tagged "use cache" reads (no database query while cached).
+// Next stamps a cached page when it's written, not when its render began, so a page that a
+// visitor was loading during an admin's save would keep the old content for up to an hour
+// (issue #9). The data cache stamps entries when they start, and doesn't have that gap.
+export const instant = false;
+
 // The build never reads the database (see docs/ROADMAP.md, phase 6). One placeholder
 // satisfies cacheComponents' build-time validation; real listings render on their first
-// request, are cached by the tagged "use cache" reads, and are then served as static.
+// request and their data is cached by the tagged "use cache" reads.
 export async function generateStaticParams() {
   return [{ slug: BUILD_PLACEHOLDER_SLUG }];
 }
@@ -22,6 +28,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/properties/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
   if (slug === BUILD_PLACEHOLDER_SLUG) return { title: "Property not found" };
+  await connection();
   const p = await getPropertyBySlug(slug);
   if (!p) return { title: "Property not found" };
   return {
@@ -36,6 +43,7 @@ export async function generateMetadata(props: PageProps<"/properties/[slug]">): 
 export default async function PropertyPage(props: PageProps<"/properties/[slug]">) {
   const { slug } = await props.params;
   if (slug === BUILD_PLACEHOLDER_SLUG) notFound();
+  await connection();
   const p = await getPropertyBySlug(slug);
   if (!p) notFound();
 
@@ -67,9 +75,8 @@ export default async function PropertyPage(props: PageProps<"/properties/[slug]"
 }
 
 /*
- * Availability is read fresh on every request, outside the prerendered shell and the
- * data cache: after an admin marks a listing sold, other visitors would otherwise see
- * the old status once (issue #9). Everything else on the page stays prerendered.
+ * Availability is read from the database on every request, not from the data cache: a
+ * stale "for sale" on a sold home would mislead buyers (issue #9).
  */
 async function LiveStatusBadge({ slug, purpose }: { slug: string; purpose: "SALE" | "RENT" }) {
   await connection();

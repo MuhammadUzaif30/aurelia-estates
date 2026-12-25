@@ -2,11 +2,18 @@ import type { Metadata } from "next";
 import { AgentPortrait } from "@/components/agent/agent-portrait";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft, Mail, Phone } from "lucide-react";
 import { PropertyGrid } from "@/components/property/property-grid";
 import { BUILD_PLACEHOLDER_SLUG } from "@/lib/build-placeholder";
 import { getAgentBySlug } from "@/lib/queries";
 import { toCardView } from "@/lib/view-models";
+
+// Rendered per request, from the tagged "use cache" reads (no database query while cached).
+// Next stamps a cached page when it's written, not when its render began, so a page that a
+// visitor was loading during an admin's save would keep the old content for up to an hour
+// (issue #9). The data cache stamps entries when they start, and doesn't have that gap.
+export const instant = false;
 
 // No database at build time: one placeholder param (always a 404) satisfies cacheComponents;
 // real advisors render on their first request and are cached by the tagged reads.
@@ -17,6 +24,7 @@ export async function generateStaticParams() {
 export async function generateMetadata(props: PageProps<"/agents/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
   if (slug === BUILD_PLACEHOLDER_SLUG) return { title: "Advisor not found" };
+  await connection();
   const a = await getAgentBySlug(slug);
   return a ? { title: a.name, description: a.bio } : { title: "Advisor not found" };
 }
@@ -25,6 +33,7 @@ export async function generateMetadata(props: PageProps<"/agents/[slug]">): Prom
 export default async function AgentPage(props: PageProps<"/agents/[slug]">) {
   const { slug } = await props.params;
   if (slug === BUILD_PLACEHOLDER_SLUG) notFound();
+  await connection();
   const a = await getAgentBySlug(slug);
   if (!a) notFound();
 
