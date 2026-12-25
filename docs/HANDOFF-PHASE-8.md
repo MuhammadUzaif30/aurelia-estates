@@ -1,6 +1,6 @@
 # Handoff to the phase 8 session: the admin review
 
-For the Claude session working on phase 8 (AWS). Another session reworked the admin panel while you did phases 7 and 8. This page says what that work changed and what phase 8 must do so the app runs on staging. The full record is in [ADMIN-REVIEW.md](ADMIN-REVIEW.md).
+For the phase 8 (AWS) work. The admin panel was reworked in parallel with phases 7 and 8. This page says what that work changed and what phase 8 must do so the app runs on staging. The full record is in [ADMIN-REVIEW.md](ADMIN-REVIEW.md).
 
 ## Where the code is
 

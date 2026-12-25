@@ -6,7 +6,7 @@ A single-agency luxury real-estate site, built as a portfolio piece to show both
 
 **Rule for every commit and PR:** no Claude/AI attribution of any kind (see [CLAUDE.md](../CLAUDE.md)).
 
-_Last updated: 2026-12-23 (phases 1 to 9 and the admin review done; staging is down between sessions)_
+_Last updated: 2026-12-25 (phases 1 to 9, 11 and the admin review done; phase 10 is optional; staging is down between sessions)_
 
 ## Status at a glance
 
@@ -24,7 +24,7 @@ _Last updated: 2026-12-23 (phases 1 to 9 and the admin review done; staging is d
 | 8 | Terraform modules (AWS infrastructure) | ✅ Done: 8a–8e built and tested on staging (last session 2026-12-22) |
 | 9 | GitHub Actions CI/CD | ✅ Done: up, down, guard and blue/green deploys with automatic rollback, all proven live ([PLAN-9.md](PLAN-9.md)). Prod is described, not built ([PROD.md](PROD.md)) |
 | 10 | Stretch: EKS, Helm, ArgoCD, Prometheus/Grafana | ⬜ Optional |
-| 11 | README: architecture, costs, screenshots | ⬜ To do |
+| 11 | README: architecture, costs, screenshots | ✅ Done |
 
 ## Done
 
@@ -165,7 +165,7 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
     - **On success:** the password is rehashed and `sessionVersion` bumped, which signs out every other session. The current browser gets a reissued cookie at the new version and stays signed in.
 - **Nav:** "Account" added to the admin side nav.
 - **`npm run admin:bootstrap` (`scripts/admin-bootstrap.ts`):** creates the first admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` without touching content (unlike `db:seed`, which wipes listings, agents and enquiries). `--reset` sets a new password for a lost account, signs out its sessions and clears its failed sign-ins. In production it refuses the default or a weak password, using the same rules as the account page; the seed's guard now uses those rules too.
-- **Docs:** the README now covers local setup, creating the first production admin, routine rotation, lost-password reset and `SESSION_SECRET` rotation.
+- **Docs:** [DEVELOPMENT.md](DEVELOPMENT.md) (then the README) covers local setup, creating the first production admin, routine rotation, lost-password reset and `SESSION_SECRET` rotation.
 - **Tests:** unit tests for the password rules, the change-password schema and the production seed guard. E2e uses a throwaway admin: a wrong current password, a weak password and a mismatched confirmation are rejected (and the old password still works); a successful change keeps this session, signs out a second signed-in session, and the old password stops working while the new one works; the sixth wrong attempt is locked out.
 - **Instant admin navigation:** every admin page renders its data inside Suspense behind a shared `PanelSkeleton`, so side-nav links, filters and opening a row switch at once instead of blocking on the database. This clears Next's "uncached data during a navigation" dev insight on all admin routes.
 - Admin user management (several admins, roles) stays out of scope.
@@ -275,7 +275,7 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Form polish.** Solid save bar, and `scroll-padding-bottom` on pages with one, so a focused field is never under it (an e2e test tabs through the form at 390px). `--field` is opaque and at least 3:1 against canvas and surface in both themes (a unit test reads globals.css); inputs and secondary buttons use it. Hints at text-sm, a real "Choose photos" button (`fileButton`), and the listing form capped at `max-w-3xl`.
 - **Autofill** keeps the field's own background and the theme's text colour (tested with real Chrome autofill through the DevTools Autofill domain, in full Chromium). Scrollbars already follow `color-scheme`.
 - **Wording:** the Settings alert-address hint, the 360° photo hint, and upload hints that mention resizing and location removal.
-- **LocalStack:** the trial licence ends on 14 January 2027. Hobby (free) is non-commercial and lacks SES v2 (which the app uses) and persistence. Left as is; Moto is to be tested after group D (see the README).
+- **LocalStack:** the trial licence ends on 14 January 2027. Hobby (free) is non-commercial and lacks SES v2 (which the app uses) and persistence. Left as is; Moto is to be tested after group D (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ### Group C: listing form and type rules (done)
 - **One table of fields per type** (`TYPE_FIELDS` in `src/lib/listing-schema.ts`). Plots have only a plot size; apartments and penthouses no plot; commercial no bedrooms ("Washrooms"). The form hides (but keeps) fields a type doesn't use and the schema clears them on save; cards, the detail page, the floor plan (homes only) and the Bedrooms filter all read the same table.
@@ -295,7 +295,7 @@ An outside review of the admin, made from screenshots, was checked against the c
 ### Next
 - The PR from `phase-7/admin-review-integrated` (today's `main` plus the 30 commits), merged with "Rebase and merge".
 - What phase 8 must set for the app, and the media CORS change for the 360° viewer: [HANDOFF-PHASE-8.md](HANDOFF-PHASE-8.md).
-- Test Moto as a free replacement for LocalStack before the trial ends on 14 January 2027 (see the README).
+- Test Moto as a free replacement for LocalStack before the trial ends on 14 January 2027 (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ### Staging session of 2026-12-22 (closes phases 8 and 9)
 - **Proven live:** "Staging up" from a snapshot, sign-in, photo upload, the 360° viewer, enquiry alert and auto-reply, bounce report, alarm email, and the dashboard.
@@ -311,8 +311,12 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Email from a Gmail address:** the site sends as a Gmail address through SES, so messages can't pass Gmail's own sender checks and may land in spam. The fix is a custom domain with SPF, DKIM and DMARC.
 - **Before any prod:** a form left open during a blue/green switch can fail when it's sent.
 
-## Next up: phase 11, the README
-Architecture, costs and screenshots. Phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
+### Phase 11, the README (2026-12-25)
+- The [README](../README.md) is for visitors to the repository. The reference for tests, Docker, the database and admin accounts moved to [DEVELOPMENT.md](DEVELOPMENT.md).
+- **Local setup was tested from a fresh clone.** That showed `db:up` returning before Postgres was ready, so the next command failed. It now waits.
+
+## Next up
+Nothing is required. The items above under "For later, not blocking" are open, the LocalStack trial ends on 14 January 2027, and phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
 
 ## Plan for phases 7 and 8 on AWS (done)
 
@@ -429,7 +433,7 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
 ### Owner decisions (2026-12-17)
 1. **Alert email:** decided. It's kept out of the repo (public) and passed as `TF_VAR_alert_email` from a git-ignored `terraform.tfvars`.
 2. **Domain:** none (decided 2026-12-18). Phase 8 PR 4 uses the `*.cloudfront.net` addresses, and SES stays in the sandbox with verified email addresses. A custom domain stays an optional variable, off by default.
-3. **App tasks:** 1 in staging. 2 in prod, only for demos, with a short `cacheLife` on public data. The shared-cache alternative (a `cacheHandlers` backend on ElastiCache) is documented in the README, not built.
+3. **App tasks:** 1 in staging. 2 in prod, only for demos, with a short `cacheLife` on public data. The shared-cache alternative (a `cacheHandlers` backend on ElastiCache) is documented in [DEVELOPMENT.md](DEVELOPMENT.md), not built.
 4. **CPU architecture:** x86/amd64 Fargate tasks; the existing single-arch image works as is.
 5. **The existing `My Monthly Cost Budget` ($20) stays.** Terraform doesn't manage it.
 6. **The two existing EC2 instances in Sydney are off limits.** No module may import, modify or destroy them, and the default VPC is left as is.
@@ -456,10 +460,10 @@ Staging first; prod is the same modules with bigger sizes (phase 9 adds blue/gre
 ## Running and verifying locally
 - **Docker:** Docker Desktop must be running (WSL integration). Postgres is published on **5433**, not 5432, through the local, uncommitted `docker-compose.override.yml`; `.env` points `DATABASE_URL` at 5433.
 - **Workflow:** one branch per change, a PR into `main`, squash-merged. CI (lint, types, unit tests, build, Docker, core e2e) runs on every PR; the full e2e suite runs on main and nightly. Run `npm run test:e2e` (full) locally before opening one.
-- **Admin:** http://localhost:3000/admin, signing in as `admin@aurelia.local` / `change-me-locally` (seeded). `.env` needs only `DATABASE_URL` locally; copy `.env.example`. For production admins and rotation, see the README's "Admin access".
+- **Admin:** http://localhost:3000/admin, signing in as `admin@aurelia.local` / `change-me-locally` (seeded). `.env` needs only `DATABASE_URL` locally; copy `.env.example`. For production admins and rotation, see "Admin access" in [DEVELOPMENT.md](DEVELOPMENT.md).
 ```bash
 npm install                      # also generates the Prisma client and copies the MapLibre worker
-npm run db:up                    # Postgres in Docker
+npm run db:up                    # Postgres in Docker; waits until it's ready
 npm run db:migrate && npm run db:seed
 npm run dev                      # http://localhost:3000
 npx tsc --noEmit && npm run lint && npm test # before every commit
