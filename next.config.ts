@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
     // Fixed patterns so the same build works everywhere. Only https origins go through the
-    // optimizer: LocalStack's plain-http media is rendered unoptimized (MediaImage), so
+    // optimizer: local S3's plain-http media is rendered unoptimized (MediaImage), so
     // local addresses are never allowed.
     remotePatterns: [
       // Unsplash seed photos carry sizing params (?w=…), so query strings are allowed for this host only

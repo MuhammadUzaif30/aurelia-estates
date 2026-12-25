@@ -83,13 +83,13 @@ describe("production delivery checks", () => {
     expect(env.STRICT_DELIVERY).toBe(true); // Settings still refuses placeholder addresses
   });
 
-  it("are skipped for the local stack (APP_ENV=local with LocalStack)", () => {
+  it("are skipped for the local stack (APP_ENV=local with local S3)", () => {
     const local = parseEnv({
       ...DB,
       ...SECRETS,
       NODE_ENV: "production",
       APP_ENV: "local",
-      AWS_ENDPOINT_URL: "http://localhost.localstack.cloud:4566",
+      AWS_ENDPOINT_URL: "http://aws.localhost:4566",
       SITE_URL: "http://localhost:3000",
       SES_FROM: "Aurelia Estates <no-reply@aurelia.local>",
       ENQUIRY_NOTIFY_EMAIL: "hello@aurelia.example",
@@ -98,7 +98,7 @@ describe("production delivery checks", () => {
     expect(local.LOCAL_STACK).toBe(true);
   });
 
-  it("refuse APP_ENV=local without a LocalStack endpoint, so it can't switch them off on AWS", () => {
+  it("refuse APP_ENV=local without a local S3 endpoint, so it can't switch them off on AWS", () => {
     expect(() => parseEnv({ ...PROD, APP_ENV: "local" })).toThrow(/APP_ENV/);
     expect(() => parseEnv({ ...DB, APP_ENV: "local" })).toThrow(/APP_ENV/);
   });
@@ -165,7 +165,7 @@ describe("a staging task on AWS (DB_* settings, APP_ENV=staging)", () => {
     expect(new URL(env.DATABASE_URL).searchParams.get("sslmode")).toBe("verify-full");
   });
 
-  it("APP_ENV=local is refused on AWS (no LocalStack endpoint)", () => {
+  it("APP_ENV=local is refused on AWS (no local S3 endpoint)", () => {
     expect(() => parseEnv({ ...task, APP_ENV: "local" })).toThrow(/APP_ENV/);
   });
 });

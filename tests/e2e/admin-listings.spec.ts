@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { AWS, createDraft, db, expectNotFound, fixtureFile, formAlert, insertPhoto, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-// Tests tagged @aws upload through LocalStack (npm run aws:up); the rest need only the
+// Tests tagged @aws upload to the local S3 (npm run aws:up); the rest need only the
 // seeded database and run in the `core` project on pull requests.
 
 test("a new listing is a draft until it has a photo and is published", AWS, async ({ page }) => {
@@ -69,7 +69,7 @@ test("a new listing is a draft until it has a photo and is published", AWS, asyn
 });
 
 // Core twin of the test above: the same draft → publish → unpublish → delete lifecycle,
-// with the photo stored directly instead of uploaded, so it runs without LocalStack.
+// with the photo stored directly instead of uploaded, so it runs without S3.
 test("a draft with a stored photo is published, unpublished and deleted", async ({ page }) => {
   const title = `E2E Core Villa ${uid()}`;
   await signInAsAdmin(page);

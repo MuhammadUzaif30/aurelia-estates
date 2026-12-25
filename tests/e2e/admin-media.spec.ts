@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { cameraJpeg, hasGps } from "../support/images";
 import { AWS, chooseTour, createDraft, db, fixtureFile, listKeys, readStored, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-// Every test here uploads to S3, so all are tagged @aws (LocalStack: npm run aws:up).
+// Every test here uploads to S3, so all are tagged @aws (local S3: npm run aws:up).
 // With none selected (the `core` project), the hooks below don't run either.
 
 let listing: { id: string; slug: string; title: string };
@@ -136,6 +136,9 @@ test("a 2:1 panorama is accepted and the tour loads on the listing", AWS, async 
   await expect(page.getByTestId("tour-manager").getByText("A panorama is attached.")).toBeVisible({ timeout: 30_000 });
   expect(await listKeys(`tours/${listing.id}/`)).toHaveLength(1);
 
+  // Visit like a real browser, without the X-Forwarded-For the sign-in added: that header
+  // makes cross-origin requests preflight, which the local S3 and the map's server refuse
+  await page.setExtraHTTPHeaders({});
   await page.goto(`/properties/${listing.slug}`);
   const tourButton = page.getByRole("button", { name: /Step inside in 360/ });
   // An uploaded tour is of this home, so it is not labelled as a sample
@@ -145,8 +148,7 @@ test("a 2:1 panorama is accepted and the tour loads on the listing", AWS, async 
   await expect(dialog.locator("canvas")).toBeVisible();
   await expect(dialog.getByText("360° tour", { exact: true })).toBeVisible();
   await expect(dialog.locator(".animate-spin")).toHaveCount(0, { timeout: 20_000 });
-  // Only media and CSP errors matter here. (The test's injected X-Forwarded-For header makes the
-  // map's cross-origin tile fetch preflight, which the tile server rejects; real browsers don't send it.)
+  // Only media and CSP errors matter here
   expect(errors.filter((e) => /:4566|aurelia-media|Content Security Policy/i.test(e))).toEqual([]);
 
   // Remove deletes the stored panorama

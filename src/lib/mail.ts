@@ -12,7 +12,7 @@ import {
 } from "@/lib/mail-templates";
 import { prisma } from "@/lib/prisma";
 
-// Enquiry email via SES v2 (LocalStack locally). Callers run this inside after(),
+// Enquiry email via SES v2 (a local inbox in development). Callers run this inside after(),
 // so a slow or failing send never affects the buyer's form submission.
 // Logs carry ids and error codes only: never the buyer's message, name or address.
 
@@ -22,7 +22,8 @@ const globalForSes = globalThis as unknown as { ses?: SESv2Client };
 function client() {
   if (!globalForSes.ses) {
     const config: SESv2ClientConfig = { region: env.AWS_REGION };
-    if (env.AWS_ENDPOINT_URL) config.endpoint = env.AWS_ENDPOINT_URL;
+    const endpoint = env.AWS_ENDPOINT_URL_SESV2 ?? env.AWS_ENDPOINT_URL;
+    if (endpoint) config.endpoint = endpoint;
     globalForSes.ses = new SESv2Client(config);
   }
   return globalForSes.ses;

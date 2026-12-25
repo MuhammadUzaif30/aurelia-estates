@@ -83,7 +83,7 @@ async function DashboardPageContent() {
       {!env.STRICT_DELIVERY && (alertToProblem || env.AWS_ENDPOINT_URL) && (
         <p className="mt-8 text-sm text-subtle">
           Test setup: enquiry alerts go to {alertTo ?? "no address"}
-          {env.AWS_ENDPOINT_URL ? ", and email and uploads are caught by LocalStack." : "."}
+          {env.AWS_ENDPOINT_URL ? ", and email and uploads stay on this machine." : "."}
           {alertToProblem && " A real deployment refuses placeholder addresses."}
         </p>
       )}

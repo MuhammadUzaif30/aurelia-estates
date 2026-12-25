@@ -45,7 +45,7 @@ Staging is normally down, so there's no permanent demo link. The images here sho
 | Data | PostgreSQL 16, Prisma 7 |
 | AWS | CloudFront, WAF, ECS Fargate, RDS, S3, SES, Secrets Manager, CloudWatch, CloudTrail |
 | Delivery | Terraform, GitHub Actions with OIDC, Docker |
-| Tests | Vitest, Playwright, axe-core, LocalStack |
+| Tests | Vitest, Playwright, axe-core, Moto (local S3), aws-ses-v2-local (local email) |
 
 ## Architecture
 
@@ -221,7 +221,7 @@ npm run dev                               # http://localhost:3000
 
 The admin is at `/admin`: `admin@aurelia.local`, password `change-me-locally`. If port 5432 is taken, [use another one](docs/DEVELOPMENT.md#port-5432-already-taken).
 
-**Uploads and email** also need [LocalStack](https://www.localstack.cloud). Put its token in `.env` as `LOCALSTACK_AUTH_TOKEN`, then run `npm run aws:up`. Everything else works without it.
+**Uploads and email:** run `npm run aws:up`. It starts a local S3 and an email inbox at http://localhost:8005, with no account or token. Everything else works without it.
 
 **Tests:** `npm test` runs the unit tests. The browser tests need [a few more steps](docs/DEVELOPMENT.md#browser-tests-on-a-new-machine). Docker, the full test suite, database settings and admin accounts are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) too.
 

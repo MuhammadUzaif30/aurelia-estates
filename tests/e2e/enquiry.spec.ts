@@ -3,7 +3,7 @@ import { saltedHash } from "../../src/lib/ip";
 import { db, signInAsAdmin, uid, withFreshIp } from "./helpers";
 
 // The enquiry path from a listing page, without email: SES is covered by the @aws tests in
-// admin-enquiries.spec.ts. Runs in `core` (no LocalStack); the alert email then simply
+// admin-enquiries.spec.ts. Runs in `core` (no local S3 or email); the alert email then simply
 // fails in the background, which never affects the buyer's submission.
 
 let listing: { id: string; slug: string; title: string };

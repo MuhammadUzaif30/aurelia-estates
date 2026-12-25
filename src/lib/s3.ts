@@ -8,10 +8,10 @@ import {
   S3Client,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
-import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { env } from "@/lib/env";
+import { createUploadForm } from "@/lib/upload-form";
 
-// S3 access. Locally AWS_ENDPOINT_URL points at LocalStack (path-style URLs);
+// S3 access. Locally AWS_ENDPOINT_URL points at Moto (path-style URLs);
 // on AWS it is unset and the task role supplies credentials.
 
 const globalForS3 = globalThis as unknown as { s3?: S3Client };
@@ -32,31 +32,15 @@ export function mediaConfigured(): boolean {
   return Boolean(env.S3_PUBLIC_URL);
 }
 
-/** Public URL for an object: the LocalStack bucket URL locally, CloudFront on AWS. */
+/** Public URL for an object: the local bucket URL on your machine, CloudFront on AWS. */
 export function publicUrl(key: string): string {
   if (!env.S3_PUBLIC_URL) throw new Error("S3_PUBLIC_URL is not set");
   return `${env.S3_PUBLIC_URL.replace(/\/+$/, "")}/${key}`;
 }
 
-/** Tag set on every upload until the server has verified it; a lifecycle rule expires tagged objects. */
-export const PENDING_TAGGING = "<Tagging><TagSet><Tag><Key>upload</Key><Value>pending</Value></Tag></TagSet></Tagging>";
-
-/**
- * A browser-direct upload limited to one key, one Content-Type, a byte range and the
- * pending tag, valid for 5 minutes.
- */
+/** The form for one browser-direct upload, valid for 5 minutes (upload-form.ts has the rules). */
 export function presignUpload(key: string, contentType: string, maxBytes: number) {
-  return createPresignedPost(s3, {
-    Bucket: env.S3_BUCKET,
-    Key: key,
-    Conditions: [
-      ["content-length-range", 1, maxBytes],
-      ["eq", "$Content-Type", contentType],
-      ["eq", "$tagging", PENDING_TAGGING],
-    ],
-    Fields: { "Content-Type": contentType, tagging: PENDING_TAGGING },
-    Expires: 300,
-  });
+  return createUploadForm(s3, { bucket: env.S3_BUCKET, key, contentType, maxBytes });
 }
 
 /** Marks a verified upload as kept, so the unfinished-upload lifecycle rule leaves it alone. */

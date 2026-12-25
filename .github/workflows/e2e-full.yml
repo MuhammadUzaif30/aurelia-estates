@@ -1,9 +1,8 @@
 name: E2E full
 
 # The whole Playwright suite, including tests tagged @aws (S3 uploads, SES email), against
-# LocalStack. LocalStack needs LOCALSTACK_AUTH_TOKEN, so this workflow must NEVER run on
-# pull_request or pull_request_target: forks must not be able to read the secret. Pull
-# requests run the core project in ci.yml instead.
+# local stand-ins for S3 (Moto) and SES (docker/ses). It uses no secrets. Pull requests run
+# the quicker core project in ci.yml; run this one on a branch with "Run workflow".
 on:
   push:
     branches: [main]
@@ -22,7 +21,7 @@ permissions:
 
 jobs:
   e2e:
-    name: E2E (full, with LocalStack)
+    name: E2E (full, with local S3 and email)
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -32,9 +31,10 @@ jobs:
       SESSION_SECRET: ci-only-session-secret-0123456789abcdef
       IP_HASH_SALT: ci-only-ip-hash-salt
       NEXT_TELEMETRY_DISABLED: "1"
-      # LocalStack stand-ins; it accepts any credentials
+      # Local stand-ins; they accept any credentials
       AWS_REGION: ap-southeast-2
       AWS_ENDPOINT_URL: http://localhost:4566
+      AWS_ENDPOINT_URL_SESV2: http://localhost:8005
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
       S3_BUCKET: aurelia-media
@@ -43,29 +43,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # A plain pull, in its own step so its time shows in the run. The LocalStack image is
-      # ~1.6 GB unpacked; a docker save tarball in actions/cache only pays off if restoring
-      # and loading it beats this step, which is measured on the first runs (ROADMAP).
-      - name: Pull Postgres and LocalStack
-        run: docker compose pull db localstack
+      # In its own step so its time shows in the run
+      - name: Pull Postgres and Moto, build the email inbox
+        run: |
+          docker compose pull db moto
+          docker compose build ses
 
       - name: Start Postgres
         run: docker compose up -d --wait db
 
-      # The only step that sees the secret
-      - name: Start LocalStack
-        env:
-          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
-        run: docker compose up -d --wait localstack
+      - name: Start local S3 and email
+        run: docker compose up -d --wait moto ses
 
       - uses: ./.github/actions/e2e-setup
 
       - name: Playwright (full and mobile)
         run: npx playwright test --project=full --project=mobile
 
-      - name: LocalStack logs
+      - name: Local S3 and email logs
         if: failure()
-        run: docker compose logs --no-color --tail 300 localstack
+        run: docker compose logs --no-color --tail 300 moto ses
 
       - name: Upload report and traces
         if: failure()
@@ -96,7 +93,7 @@ jobs:
     steps:
       - name: Open or update the e2e-full issue
         run: |
-          gh label create e2e-full --color B60205 --description "Full e2e suite (with LocalStack) is failing" --force
+          gh label create e2e-full --color B60205 --description "Full e2e suite is failing" --force
           body="The full e2e suite failed on \`${SHA:0:7}\` (${EVENT}): ${RUN_URL}
 
           The report and traces are attached to the run as the e2e-full-report artifact."
