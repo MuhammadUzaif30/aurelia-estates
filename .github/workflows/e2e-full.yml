@@ -41,7 +41,7 @@ jobs:
       S3_PUBLIC_URL: http://localhost:4566/aurelia-media
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # A plain pull, in its own step so its time shows in the run. The LocalStack image is
       # ~1.6 GB unpacked; a docker save tarball in actions/cache only pays off if restoring
@@ -69,7 +69,7 @@ jobs:
 
       - name: Upload report and traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-full-report
           path: |
