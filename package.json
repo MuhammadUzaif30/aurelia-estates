@@ -18,12 +18,13 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test --project=full --project=mobile",
     "test:e2e:core": "playwright test --project=core --project=mobile",
-    "aws:up": "docker compose up -d --wait localstack",
+    "aws:up": "docker compose up -d --build --wait moto ses",
     "stack:up": "docker compose up -d --build --wait app",
     "stack:seed": "docker compose run --rm migrate prisma db seed",
     "stack:bootstrap": "docker compose run --rm migrate tsx scripts/admin-bootstrap.ts",
     "stack:down": "docker compose down",
-    "media:reconcile": "tsx scripts/media-reconcile.ts"
+    "media:reconcile": "tsx scripts/media-reconcile.ts",
+    "check:upload-rules": "tsx scripts/check-upload-rules.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",

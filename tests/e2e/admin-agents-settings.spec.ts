@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { AWS, createDraft, db, fixtureFile, formAlert, listKeys, signInAsAdmin, uid, uploadPhotos } from "./helpers";
 
-// Agent and listing photos need LocalStack, so those tests are tagged @aws. Settings run
+// Agent and listing photos need local S3, so those tests are tagged @aws. Settings run
 // in `core`. Agents without photos are covered by no-build-data.spec.ts in core.
 
 test.describe.configure({ mode: "serial" });

@@ -1,6 +1,6 @@
 /**
  * Content-Security-Policy, built at request time (in src/proxy.ts) from runtime env so
- * one image works in every environment: the media origin (LocalStack locally, CloudFront
+ * one image works in every environment: the media origin (local S3 in development, CloudFront
  * on AWS) and the S3 upload origin are not known at build time.
  *
  * No nonces: they would force every page to render dynamically and throw away the
@@ -12,7 +12,7 @@ export type CspInput = {
   dev: boolean;
   /** Public base URL of uploaded media (S3_PUBLIC_URL). */
   mediaUrl?: string;
-  /** LocalStack endpoint (AWS_ENDPOINT_URL); unset on AWS. */
+  /** Local S3 endpoint (AWS_ENDPOINT_URL); unset on AWS. */
   endpointUrl?: string;
   bucket: string;
   region: string;
@@ -28,7 +28,7 @@ function origin(url: string | undefined): string | null {
 }
 
 /**
- * Where browsers POST uploads: the LocalStack endpoint locally, the bucket's regional
+ * Where browsers POST uploads: the local S3 endpoint in development, the bucket's regional
  * endpoint on AWS (media itself is then served by CloudFront).
  */
 export function uploadOrigin({ endpointUrl, bucket, region }: Pick<CspInput, "endpointUrl" | "bucket" | "region">): string {

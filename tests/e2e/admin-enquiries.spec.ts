@@ -1,27 +1,27 @@
 import { expect, test, type Page } from "@playwright/test";
 import { AWS, db, signInAsAdmin, uid, withFreshIp } from "./helpers";
 
-// Every test here checks SES email (LocalStack), so all are tagged @aws. The enquiry form,
+// Every test here checks SES email (the local inbox), so all are tagged @aws. The enquiry form,
 // honeypot, rate limit and inbox without email run in `core` (enquiry.spec.ts).
 
-const SES = "http://localhost:4566/_aws/ses";
+const INBOX = `${process.env.AWS_ENDPOINT_URL_SESV2 || "http://localhost:8005"}/store`;
 const NOTIFY = process.env.ENQUIRY_NOTIFY_EMAIL || "hello@aurelia.example";
 const XSS = `<script>window.__pwned = 1</script><img src=x onerror="window.__pwned=2">`;
 
 type SesMessage = {
-  Id: string;
-  Destination: { ToAddresses: string[] };
-  Subject: string;
-  Body: { text_part?: string; html_part?: string };
+  messageId: string;
+  destination: { to: string[] };
+  subject: string;
+  body: { text?: string; html?: string };
 };
 
 async function sesMessages(): Promise<SesMessage[]> {
-  const res = await fetch(SES);
-  expect(res.ok, "LocalStack SES is reachable (npm run aws:up)").toBe(true);
-  return ((await res.json()) as { messages: SesMessage[] }).messages;
+  const res = await fetch(INBOX);
+  expect(res.ok, "the local email inbox is reachable (npm run aws:up)").toBe(true);
+  return ((await res.json()) as { emails: SesMessage[] }).emails;
 }
 
-const to = (address: string) => (m: SesMessage) => m.Destination.ToAddresses.includes(address);
+const to = (address: string) => (m: SesMessage) => m.destination.to.includes(address);
 
 /** A published listing for sale, restored to its original status afterwards. */
 let listing: { id: string; slug: string; title: string; status: string };
@@ -68,18 +68,18 @@ test("an enquiry emails the team and auto-replies, with buyer input escaped", AW
   // The auto-reply follows the alert in the same after() task
   await expect.poll(async () => (await sesMessages()).filter(to(email)).length, { timeout: 15_000 }).toBeGreaterThan(0);
   const messages = await sesMessages();
-  const alert = messages.find((m) => to(NOTIFY)(m) && m.Body.text_part?.includes(marker));
+  const alert = messages.find((m) => to(NOTIFY)(m) && m.body.text?.includes(marker));
   expect(alert, "admin alert was sent").toBeTruthy();
-  expect(alert!.Subject).toContain(listing.title);
-  expect(alert!.Body.text_part).toContain(XSS); // plain text, never rendered
-  expect(alert!.Body.html_part).toContain("&lt;script&gt;window.__pwned = 1&lt;/script&gt;");
-  expect(alert!.Body.html_part).not.toContain("<script>");
-  expect(alert!.Body.html_part).not.toContain("<img src=x");
+  expect(alert!.subject).toContain(listing.title);
+  expect(alert!.body.text).toContain(XSS); // plain text, never rendered
+  expect(alert!.body.html).toContain("&lt;script&gt;window.__pwned = 1&lt;/script&gt;");
+  expect(alert!.body.html).not.toContain("<script>");
+  expect(alert!.body.html).not.toContain("<img src=x");
 
   const replies = messages.filter(to(email));
   expect(replies, "one auto-reply to the buyer").toHaveLength(1);
-  expect(replies[0].Body.text_part).toContain("Dear Eve,");
-  expect(replies[0].Body.html_part).not.toContain(marker); // the buyer's message isn't echoed back
+  expect(replies[0].body.text).toContain("Dear Eve,");
+  expect(replies[0].body.html).not.toContain(marker); // the buyer's message isn't echoed back
 });
 
 test("a second enquiry within the hour alerts the team but sends no second auto-reply", AWS, async ({ page }) => {
@@ -196,7 +196,7 @@ test("two simultaneous retries of a failed alert send it exactly once", AWS, asy
   const email = `e2e-${uid()}@example.com`;
   await submitEnquiry(page, { name: "Rami Twice", email, message: "Please call me" });
   await expect.poll(() => emailStatus(email), { timeout: 15_000 }).toBe("SENT");
-  const alertsFor = async () => (await sesMessages()).filter((m) => to(NOTIFY)(m) && (m.Body.text_part ?? "").includes(email)).length;
+  const alertsFor = async () => (await sesMessages()).filter((m) => to(NOTIFY)(m) && (m.body.text ?? "").includes(email)).length;
   const before = await alertsFor();
   await db.query(`update "Enquiry" set "emailStatus" = 'FAILED', "emailError" = 'Throttling' where email = $1`, [email]);
   const { rows } = await db.query(`select id from "Enquiry" where email = $1`, [email]);

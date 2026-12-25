@@ -13,7 +13,7 @@ import { e2eDatabaseUrl } from "../support/e2e-database";
 import { makeImage } from "../support/images";
 
 /**
- * Tag for tests that need LocalStack (S3 uploads or SES email). The `core` project
+ * Tag for tests that need local S3 or email (npm run aws:up). The `core` project
  * (pull requests) skips them; the `full` project runs everything (main and nightly).
  * Tag individual tests, not files, so core keeps whatever doesn't touch AWS.
  */

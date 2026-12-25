@@ -51,7 +51,7 @@ What each setting does on staging and production:
 | Setting | Staging (`APP_ENV=staging`) | Production (`APP_ENV=production` or unset) |
 |---|---|---|
 | `APP_ENV` | `staging`. **Never `local` on AWS**; it is refused without `AWS_ENDPOINT_URL`. | `production`, or unset (fails closed). |
-| `AWS_ENDPOINT_URL` | **Not set** (LocalStack only). | Not set. |
+| `AWS_ENDPOINT_URL` | **Not set** (local S3 only). | Not set. |
 | `SITE_URL` | Required, not localhost or a placeholder host. **http is allowed**; it logs a `startup.delivery_not_ready` warning. #32's `http://<alb dns>` is fine. | Must be the public **https** origin, or the app exits. |
 | `SES_FROM` | Optional for now. Missing or a placeholder logs a warning, and enquiry alerts fail; the inbox and dashboard flag them. | Required: a verified SES identity, or the app exits. |
 | `ENQUIRY_NOTIFY_EMAIL` | Optional. A placeholder logs a warning. | Optional. If set, it must be real, or the app exits. |
@@ -63,7 +63,7 @@ In 8d (CloudFront, HTTPS, the SES identity), set `SITE_URL` to the https URL and
 
 ### 2. Media: CORS must allow `GET` for the 360° viewer (required for tours)
 The 360° viewer (`src/components/property/tour-scene.tsx`, three.js `useTexture`) loads the panorama from the media address as a cross-origin WebGL texture. It needs a CORS `GET`.
-- **Media bucket:** `infra/modules/media-bucket/main.tf` currently allows only `POST`. It should allow `GET`, `HEAD` and `POST` for the site origins, the same as the local setup in `docker/localstack/init-aws.sh`.
+- **Media bucket:** `infra/modules/media-bucket/main.tf` currently allows only `POST`. It should allow `GET`, `HEAD` and `POST` for the site origins, the same as the local setup in `docker/moto/start.py`.
 - **Media CloudFront distribution (8d):** must send CORS headers per origin. For example, the managed origin request policy `CORS-S3Origin` and a cache policy that varies on `Origin`, or a response-headers policy for the site origin.
 - **Cache-Control:** the app writes processed objects back **without** `Cache-Control`. A long-cached copy without CORS headers once broke the viewer, so set caching in CloudFront, not on the object.
 
@@ -82,7 +82,7 @@ The 360° viewer (`src/components/property/tour-scene.tsx`, three.js `useTexture
 Both run through the planned one-off `prisma migrate deploy` task. Neither changes existing rows.
 
 ### 5. Email (needed for "an enquiry email arrives" in your 8 verification)
-- Real SES has **never** been used. Locally all mail goes to LocalStack.
+- Real SES has **never** been used. Locally all mail goes to a local inbox.
 - The staging test needs the `SES_FROM` identity and the receiving address verified in SES (sandbox).
 - The app marks an alert "Emailed" when SES accepts it. Bounces aren't tracked: an **SES to SNS bounce/complaint topic belongs in 8e**.
 - The dashboard warns when the alert address is missing or a placeholder.
@@ -93,7 +93,6 @@ Both run through the planned one-off `prisma migrate deploy` task. Neither chang
   - e2e uses a separate database. `tests/e2e/prepare-db.ts` creates, migrates and seeds `aurelia_e2e`, and the `e2e-setup` action no longer seeds.
   - The Docker smoke script and compose set `APP_ENV=local`.
   - Keep these if you edit the workflows.
-- **LocalStack:** the trial licence ends on **14 January 2027**, and the free plan lacks SES v2. After that, `e2e-full` (it uses `LOCALSTACK_AUTH_TOKEN`) and local email tests stop working unless Moto (planned) or a paid plan replaces it.
 - **Admin login:** the local one is `admin@aurelia.local` / `change-me-locally` (local seed only). Staging uses your `admin-bootstrap` script, as planned.
 
 ## Please confirm back to the owner

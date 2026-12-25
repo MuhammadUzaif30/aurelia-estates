@@ -4,17 +4,17 @@ import { buildCsp, uploadOrigin } from "@/lib/csp";
 const directive = (csp: string, name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
 
 describe("buildCsp", () => {
-  it("allows the LocalStack media and upload origin locally", () => {
+  it("allows the local S3 media and upload origin locally", () => {
     const csp = buildCsp({
       dev: true,
-      mediaUrl: "http://localhost.localstack.cloud:4566/aurelia-media",
-      endpointUrl: "http://localhost.localstack.cloud:4566",
+      mediaUrl: "http://aws.localhost:4566/aurelia-media",
+      endpointUrl: "http://aws.localhost:4566",
       bucket: "aurelia-media",
       region: "ap-southeast-2",
     });
-    expect(directive(csp, "img-src")).toContain("http://localhost.localstack.cloud:4566");
+    expect(directive(csp, "img-src")).toContain("http://aws.localhost:4566");
     // Same origin for media and uploads: listed once
-    expect(directive(csp, "connect-src").match(/localstack/g)).toHaveLength(1);
+    expect(directive(csp, "connect-src").match(/aws\.localhost/g)).toHaveLength(1);
     expect(directive(csp, "script-src")).toContain("'unsafe-eval'");
     expect(directive(csp, "connect-src")).toContain("ws:");
   });
@@ -45,6 +45,6 @@ describe("buildCsp", () => {
 
 describe("uploadOrigin", () => {
   it("prefers the configured endpoint", () => {
-    expect(uploadOrigin({ endpointUrl: "http://localstack:4566/x", bucket: "b", region: "r" })).toBe("http://localstack:4566");
+    expect(uploadOrigin({ endpointUrl: "http://moto:4566/x", bucket: "b", region: "r" })).toBe("http://moto:4566");
   });
 });

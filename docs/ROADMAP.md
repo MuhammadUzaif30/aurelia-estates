@@ -63,7 +63,7 @@ _Last updated: 2026-12-25 (phases 1 to 9, 11 and the admin review done; phase 10
 
 ## Phase 5: admin and back end (done)
 
-Shipped as five PRs, each merged before the next starts. Owner decisions: LocalStack locally for both S3 and SES; drafts via `published` + `publishedAt`; tests committed with every PR; security hardening designed in up front.
+Shipped as five PRs, each merged before the next starts. Owner decisions: local stand-ins for S3 and SES; drafts via `published` + `publishedAt`; tests committed with every PR; security hardening designed in up front.
 
 ### 5a: foundations, auth, listings (merged, PR #6)
 - **Route groups:** public pages live in `src/app/(site)/` (its layout adds the preloader, cursor, smooth scroll, header and footer). `src/app/admin/` has its own plain layout. The root `not-found.tsx` wraps `NotFoundContent` in `SiteChrome` for unmatched URLs.
@@ -97,14 +97,11 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
 - `src/lib/media.ts` `deleteMedia()` is the hook for removing S3 objects; it is wired to S3 in 5b.
 
 ### 5b: S3 photo and 360° uploads (merged, PR #7)
-- **LocalStack** (`localstack/localstack:2026.11.3`, S3 + SES; SES v2 is its own LocalStack service, `sesv2`, added in 5c):
+- **Local S3 and email** (Moto and aws-ses-v2-local; see [DEVELOPMENT.md](DEVELOPMENT.md#local-s3-and-email)):
   - Started with `npm run aws:up`.
-  - Needs `LOCALSTACK_AUTH_TOKEN` in `.env` (a free account token, read by compose); the current image exits without it.
-  - `docker/localstack/init-aws.sh` creates `aurelia-media` with:
+  - `docker/moto/start.py` creates `aurelia-media` with:
     - CORS for :3000 and :3100 (e2e);
-    - **local-only** public-read on `listings/`, `tours/` and `agents/`;
-    - the lifecycle rule;
-    - the verified SES identities.
+    - **local-only** public-read on `listings/`, `tours/` and `agents/`.
 - **Upload flow** (`src/app/admin/actions/media.ts`, rules in `src/lib/upload-policy.ts`):
   1. `createUpload`: `requireAdmin` first, then the MIME allow-list. It returns a 5-minute presigned POST pinned to one key (`listings/{id}/{hex}.{ext}` or `tours/{id}/{hex}.jpg`), with `content-length-range` (photos 15 MB, tours 25 MB), an exact `Content-Type`, and the `upload=pending` tag (all conditions verified: wrong type or missing tag → 403, too big → 400).
   2. The browser POSTs straight to S3 with progress (`upload-client.ts`).
@@ -115,7 +112,7 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
   - Deleting a listing deletes all its photos and its tour (`deleteMedia`, after the DB commit; failures are logged).
   - `npm run media:reconcile [-- --apply] [--min-age-hours=24]` lists and deletes orphans under `listings/`, `tours/` and `agents/` that no row references.
 - **Config:**
-  - `next.config.ts` builds `remotePatterns`, `img-src` and `connect-src` from `S3_PUBLIC_URL`, plus the S3 upload origin (the LocalStack endpoint locally, the regional bucket endpoint on AWS).
+  - `next.config.ts` builds `remotePatterns`, `img-src` and `connect-src` from `S3_PUBLIC_URL`, plus the S3 upload origin (the local S3 endpoint in development, the regional bucket endpoint on AWS).
   - `images.dangerouslyAllowLocalIP` is on only when the media host is localhost.
 - **Hydration:** file inputs stay disabled until hydration, so a file picked early is never silently dropped. The login form exposes `data-hydrated` for tests.
 - **Tests:**
@@ -127,7 +124,7 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
     - a fake JPEG is rejected and its object deleted;
     - a non-2:1 tour is rejected;
     - a 2:1 tour is accepted and loads in the viewer.
-- **CI:** the upload e2e tests stay local. LocalStack would need the auth token as a repo secret and a 1.6 GB image pull on every run; revisit in phase 6 or 9.
+- **CI:** the upload e2e tests stayed local until 6b.
 
 ### 5c: enquiry inbox and SES (merged, PR #8)
 - **Migration `enquiry_email_status`:** `Enquiry.emailStatus` (PENDING/SENT/FAILED, for the team alert), `emailError` (short SES error, never content) and `autoReplySentAt`. Buyer emails are stored lower-cased (existing rows too) so the per-address limit compares like with like.
@@ -141,7 +138,7 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
     - **Team alert** to `ENQUIRY_NOTIFY_EMAIL`, falling back to the `email` setting; Reply-To is the buyer. Text and HTML parts; every buyer value is HTML-escaped and header values lose control characters. A sent alert is never re-sent; a failed one can be retried.
     - **Auto-reply** to the buyer: at most one per address per hour (claimed under a Postgres advisory lock so parallel submissions can't both send; released if SES fails). It repeats nothing the buyer typed except a first name that passes a strict check, so the form can't be used to send arbitrary text to third parties.
     - Logs carry enquiry ids and SES error codes only, never the message, name or address.
-- **Tests:** unit tests for escaping, header safety, the fallback address, status transitions and contact links; e2e (local, LocalStack) for the alert and auto-reply at `localhost:4566/_aws/ses` with a script-injection string escaped, the one-auto-reply limit, the honeypot sending nothing, the inbox (search, status, notes, contact links, Sold ribbon on the public page) and a failed alert being flagged and retried.
+- **Tests:** unit tests for escaping, header safety, the fallback address, status transitions and contact links; e2e for the alert and auto-reply in the local inbox with a script-injection string escaped, the one-auto-reply limit, the honeypot sending nothing, the inbox (search, status, notes, contact links, Sold ribbon on the public page) and a failed alert being flagged and retried.
 - **Known gap ([issue #9](https://github.com/MuhammadUzaif30/aurelia-estates/issues/9), partly fixed in 5d):** after `updateTag`, other visitors get the previous cached data for one more load. 5d reads a listing's availability fresh, so Sold/Rented shows at once; other edits are still stale for one load.
 - **On AWS (phase 8):** verify the sending domain (DKIM, SPF, DMARC) and request SES production access, since the sandbox only delivers to verified addresses, so buyers wouldn't get auto-replies. The app role needs `ses:SendEmail` on that identity.
 
@@ -172,11 +169,11 @@ Shipped as five PRs, each merged before the next starts. Owner decisions: LocalS
 
 ### Carried forward from phase 5
 - **Issue #9:** after an admin edit, another visitor can get the old `"use cache"` data once (availability is already read uncached). Revisit in phase 8 with the production cache handler.
-- **e2e in CI:** done in 6b: core on PRs, full suite with LocalStack on main and nightly.
+- **e2e in CI:** done in 6b: core on PRs, full suite on main and nightly.
 
 ## Phase 6: tests and packaging
 
-Two PRs. Owner decisions: the build never reads the database, one image is promoted unchanged through every environment, and there is no public revalidation endpoint. PRs run a `core` Playwright project that needs no secret; the full suite, with LocalStack, runs on main and nightly.
+Two PRs. Owner decisions: the build never reads the database, one image is promoted unchanged through every environment, and there is no public revalidation endpoint. PRs run a `core` Playwright project that needs no secret; the full suite, with local S3 and email, runs on main and nightly.
 
 ### 6a: build without a database, Docker, health (merged, PR #12)
 - **No database at build time.** Before 6a, `next build` prerendered listings, advisors, settings and stats from the database, so CI had to seed Postgres before building and an image would have shipped demo content.
@@ -196,7 +193,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **Staleness window:** on another task (phase 8, several ECS tasks), a newly published listing can 404 for up to 10 s, and an unpublished one can still pass Proxy for up to 60 s, where the page's own `notFound()` then gives a soft 404.
 - **Runtime CSP, fixed image patterns.**
     - The Content-Security-Policy is built per request in Proxy from runtime env (`src/lib/csp.ts`); the other security headers stay in `next.config.ts`.
-    - `images.remotePatterns` is fixed (Unsplash, `**.cloudfront.net`) and `dangerouslyAllowLocalIP` is gone. Plain-http LocalStack media is rendered unoptimized through `MediaImage`.
+    - `images.remotePatterns` is fixed (Unsplash, `**.cloudfront.net`) and `dangerouslyAllowLocalIP` is gone. Plain-http local media is rendered unoptimized through `MediaImage`.
     - Nothing environment-specific is in the build. **Phase 9 note:** a custom media domain (not `*.cloudfront.net`) needs adding to `remotePatterns`.
 - **Health:** `GET /api/health` is liveness only (no database). `GET /api/health/db` runs `SELECT 1` with a 2 s timeout and returns 503 `{"status":"error","db":"unavailable"}` with no details. Both are `no-store`.
 - **Dockerfile:** `deps` → `builder` → `tools` / `runner`, on `node:22-bookworm-slim` pinned by digest.
@@ -205,7 +202,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **Build:** placeholder env is set only inside the build `RUN`; `.dockerignore` keeps `.env*` out, and standalone `.env` copies are deleted.
 - **Compose:** `migrate` (tools) runs after `db` is healthy, and `app` (runner) starts after it.
     - **Hardening:** a read-only root, tmpfs caches, `cap_drop: ALL` and `no-new-privileges`.
-    - **LocalStack:** reached through the network alias `localhost.localstack.cloud`, which the host resolves to 127.0.0.1, so one URL works for the browser and the container. Optional without a token.
+    - **Local S3:** reached through the network alias `aws.localhost`, which browsers resolve to this machine, so one URL works for the browser and the container.
     - **npm scripts:** `stack:up`, `stack:seed`, `stack:bootstrap`, `stack:down`.
 - **CI:**
     - The `check` job has no Postgres.
@@ -216,7 +213,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **e2e:** `not-found.spec.ts` checks first-request 404s for unknown, invalid and draft slugs, 200s for live ones, and client-side navigation and prefetch to a missing slug. `expectNotFound` now asserts the status code.
 
 ### 6b: e2e coverage and CI (merged, PR #17)
-- **Two Playwright projects over the same specs.** `core` excludes tests tagged `@aws` and runs on every PR with no secret; `full` runs everything with LocalStack. Tags are per test (`{ tag: "@aws" }`, the `AWS` helper), so a spec keeps whatever doesn't touch AWS in core. 13 of 47 tests are `@aws`: all of `admin-media` and `admin-enquiries` (they assert uploads and emails), the upload paths in `admin-listings` and `admin-agents-settings`.
+- **Two Playwright projects over the same specs.** `core` excludes tests tagged `@aws` and runs on every PR with no secret; `full` runs everything, with local S3 and email. Tags are per test (`{ tag: "@aws" }`, the `AWS` helper), so a spec keeps whatever doesn't touch AWS in core. 13 of 47 tests are `@aws`: all of `admin-media` and `admin-enquiries` (they assert uploads and emails), the upload paths in `admin-listings` and `admin-agents-settings`.
 - **Core stand-ins for AWS.** `insertPhoto` gives a listing a stored photo row (a seed Unsplash URL, so deleting it touches no bucket). A new core test runs the full listing lifecycle with it (draft 404, refused without a photo, publish → 200 on the first request, unpublish → 404, delete).
 - **New core specs:**
     - `public-search`: purpose, type, bedrooms, price and sort update the URL and results (expected results are queried from the database, so other tests' listings can't make it flaky); deep links; search and the empty state; grid/map; card → listing; drafts never listed.
@@ -224,14 +221,13 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - `health`: status, body, `no-store`, GET only. (The 503 path stays in the Docker smoke test, which can stop the database.)
     - `no-build-data`: the prerendered build output contains no listing, advisor or settings text from the database; a listing published and an advisor created after the build render on the first visit and appear in their lists; a deleted advisor 404s at once.
 - **`ci.yml` `e2e-core` job:** a Postgres service, migrate + seed, then `--project=core`. Email goes to a closed port, so it fails fast in the background and never reaches real AWS. Shared setup lives in `.github/actions/e2e-setup` (npm ci, the Chromium download cached on the Playwright version, migrate + seed).
-- **`e2e-full.yml`:** push to main, nightly (02:17 UTC) and manual dispatch; never `pull_request` or `pull_request_target`. `permissions: contents: read`; `LOCALSTACK_AUTH_TOKEN` is set only on the step that starts LocalStack. Postgres and LocalStack come from `docker-compose.yml`, so CI uses the same LocalStack init script as local runs. On failure: LocalStack logs, the report and traces as an artifact, and a `report-failure` job (the only one with `issues: write`) opens or comments on an `e2e-full` issue. README badges show both workflows.
-- **LocalStack image caching:** not needed. On the first run on main, pulling Postgres and LocalStack took 11 s, which a cache restore plus `docker load` of 1.6 GB can't beat.
+- **`e2e-full.yml`:** push to main, nightly (02:17 UTC) and manual dispatch. `permissions: contents: read`, and no secrets. Postgres, S3 and email come from `docker-compose.yml`, so CI uses the same setup as local runs. On failure: the S3 and email logs, the report and traces as an artifact, and a `report-failure` job (the only one with `issues: write`) opens or comments on an `e2e-full` issue. README badges show both workflows.
 - **Prisma OpenSSL warning:** only the Prisma CLI in `tools` printed it (the app uses the pg driver adapter and never checks). `tools` now installs `openssl`.
 - **First runs on main:** `e2e-full` 5m06s (60 s setup, 3m16s for 47 tests); CI's longest job is `docker` at about 6–7 min.
 
 ### Phase 6 wrap-up
 - **Flaky test:** the "marks the listing sold" check matched two copies of the sold panel: React briefly holds the streamed panel in a hidden container outside `<main>` before swapping it in. Assertions on streamed text are now scoped to `<main>`.
-- **`e2e-core` runs in the Playwright container** (`mcr.microsoft.com/playwright`, tag matching `@playwright/test`, checked by the setup action). Its first run on main spent 9 minutes on `playwright install --with-deps` while an Ubuntu mirror crawled; the image ships Chromium and its packages, so no apt step remains. `e2e-full` stays on the runner because it needs Docker for LocalStack; it runs on main and nightly, so nobody waits on it.
+- **`e2e-core` runs in the Playwright container** (`mcr.microsoft.com/playwright`, tag matching `@playwright/test`, checked by the setup action). Its first run on main spent 9 minutes on `playwright install --with-deps` while an Ubuntu mirror crawled; the image ships Chromium and its packages, so no apt step remains. `e2e-full` stays on the runner because it needs Docker for the local S3 and email; it runs on main and nightly, so nobody waits on it.
 - **Docs-only changes skip the heavy jobs.** A `changes` job diffs the push or PR; if only `docs/` or Markdown changed, `docker` and `e2e-core` are skipped (lint, types, unit tests and build still run). `e2e-full` ignores docs-only pushes; the nightly run still happens.
 - **Quality gates (PR #21):**
     - **Accessibility:** `accessibility.spec.ts` runs axe-core (WCAG 2.2 A/AA) on every public page type, the map view, the 404, the login and the main admin screens, in Limestone and Noir, at desktop size and on a phone. Fixes it found:
@@ -247,7 +243,7 @@ Two PRs. Owner decisions: the build never reads the database, one image is promo
     - **Secrets scan in CI** (gitleaks, pinned by digest) on every PR and push. 7 reviewed false positives (a common-password deny-list and made-up test passwords) are pinned by fingerprint in `.gitleaksignore`.
     - **CodeQL** (`security-extended`) for TypeScript and the workflows, on PRs, main and weekly.
     - **Branch protection on `main`:** merging needs a PR with the CI checks passing, and history stays linear (squash merges).
-- **Kept as is:** the Docker job (it proves the image builds without a database and passes Trivy, and runs alongside the other jobs) and the nightly full run (it catches drift in LocalStack and dependencies).
+- **Kept as is:** the Docker job (it proves the image builds without a database and passes Trivy, and runs alongside the other jobs) and the nightly full run (it catches drift in dependencies).
 
 ### Carried into phase 8
 - **Cache consistency across several ECS tasks (issue #9).** Each task has its own in-memory `"use cache"` data, ISR cache and slug-presence LRU, and `updateTag` from an admin action reaches only the task that handled it. Choose one of:
@@ -275,7 +271,6 @@ An outside review of the admin, made from screenshots, was checked against the c
 - **Form polish.** Solid save bar, and `scroll-padding-bottom` on pages with one, so a focused field is never under it (an e2e test tabs through the form at 390px). `--field` is opaque and at least 3:1 against canvas and surface in both themes (a unit test reads globals.css); inputs and secondary buttons use it. Hints at text-sm, a real "Choose photos" button (`fileButton`), and the listing form capped at `max-w-3xl`.
 - **Autofill** keeps the field's own background and the theme's text colour (tested with real Chrome autofill through the DevTools Autofill domain, in full Chromium). Scrollbars already follow `color-scheme`.
 - **Wording:** the Settings alert-address hint, the 360° photo hint, and upload hints that mention resizing and location removal.
-- **LocalStack:** the trial licence ends on 14 January 2027. Hobby (free) is non-commercial and lacks SES v2 (which the app uses) and persistence. Left as is; Moto is to be tested after group D (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ### Group C: listing form and type rules (done)
 - **One table of fields per type** (`TYPE_FIELDS` in `src/lib/listing-schema.ts`). Plots have only a plot size; apartments and penthouses no plot; commercial no bedrooms ("Washrooms"). The form hides (but keeps) fields a type doesn't use and the schema clears them on save; cards, the detail page, the floor plan (homes only) and the Bedrooms filter all read the same table.
@@ -295,7 +290,6 @@ An outside review of the admin, made from screenshots, was checked against the c
 ### Next
 - The PR from `phase-7/admin-review-integrated` (today's `main` plus the 30 commits), merged with "Rebase and merge".
 - What phase 8 must set for the app, and the media CORS change for the 360° viewer: [HANDOFF-PHASE-8.md](HANDOFF-PHASE-8.md).
-- Test Moto as a free replacement for LocalStack before the trial ends on 14 January 2027 (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ### Staging session of 2026-12-22 (closes phases 8 and 9)
 - **Proven live:** "Staging up" from a snapshot, sign-in, photo upload, the 360° viewer, enquiry alert and auto-reply, bounce report, alarm email, and the dashboard.
@@ -315,8 +309,13 @@ An outside review of the admin, made from screenshots, was checked against the c
 - The [README](../README.md) is for visitors to the repository. The reference for tests, Docker, the database and admin accounts moved to [DEVELOPMENT.md](DEVELOPMENT.md).
 - **Local setup was tested from a fresh clone.** That showed `db:up` returning before Postgres was ready, so the next command failed. It now waits.
 
+### Local S3 and email without a licence (2026-12-25)
+- **LocalStack was replaced** before its trial ended on 14 January 2027: its free plan is non-commercial and has no SES v2. Moto does the uploads and aws-ses-v2-local the email, both pinned, with no token.
+- **Moto ignores the upload form's rules,** so unit tests check the form and a script checks real S3 in the next staging session ([RUNBOOK.md](RUNBOOK.md#7-check-the-upload-rules-against-real-s3)).
+- `e2e-full.yml` needs no secret any more, so it can run on a branch before a merge.
+
 ## Next up
-Nothing is required. The items above under "For later, not blocking" are open, the LocalStack trial ends on 14 January 2027, and phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
+The next staging session starts with one new check: the upload rules against real S3 (RUNBOOK.md, step 7). Nothing else is required. The items above under "For later, not blocking" are open, and phase 10 stays optional. Bring staging up again only when something needs it ([RUNBOOK.md](RUNBOOK.md)).
 
 ## Plan for phases 7 and 8 on AWS (done)
 
@@ -467,9 +466,9 @@ npm run db:up                    # Postgres in Docker; waits until it's ready
 npm run db:migrate && npm run db:seed
 npm run dev                      # http://localhost:3000
 npx tsc --noEmit && npm run lint && npm test # before every commit
-npm run aws:up                   # LocalStack S3 + SES (needs LOCALSTACK_AUTH_TOKEN in .env)
-npm run test:e2e                 # Playwright, full suite on :3100 (own aurelia_e2e database, reseeded each run; needs LocalStack)
-npm run test:e2e:core            # Playwright without @aws tests (no LocalStack), as on PRs
+npm run aws:up                   # local S3, and email with an inbox on :8005
+npm run test:e2e                 # Playwright, full suite on :3100 (own aurelia_e2e database, reseeded each run; needs aws:up)
+npm run test:e2e:core            # Playwright without @aws tests (no aws:up), as on PRs
 npm run media:reconcile          # list orphaned media (add -- --apply to delete)
 npm run admin:bootstrap          # create the admin from SEED_ADMIN_* without touching content (-- --reset for a lost password)
 ```

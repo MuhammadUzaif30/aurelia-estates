@@ -32,7 +32,7 @@ const base = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   /**
    * Where a production build runs. "local" is the local stack (npm run stack:up, the e2e
-   * server, the Docker smoke test): the production image on localhost with LocalStack and
+   * server, the Docker smoke test): the production image on localhost with local S3 and email and
    * test addresses. Unset means production, so a forgotten value fails closed.
    */
   APP_ENV: z
@@ -57,10 +57,12 @@ const base = z.object({
     .trim()
     .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, "Use a region code such as ap-southeast-2")
     .default(DEFAULT_AWS_REGION),
-  /** Set only for LocalStack (http://localhost:4566); unset on AWS. */
+  /** Set only for local S3 (Moto, http://localhost:4566); unset on AWS. */
   AWS_ENDPOINT_URL: optionalUrl,
+  /** Set only for the local email inbox (http://localhost:8005); unset on AWS. The AWS SDK's own name for it. */
+  AWS_ENDPOINT_URL_SESV2: optionalUrl,
   S3_BUCKET: z.string().default("aurelia-media"),
-  /** Public base URL for uploaded media: LocalStack bucket URL locally, the CloudFront URL on AWS. */
+  /** Public base URL for uploaded media: the local bucket URL in development, the CloudFront URL on AWS. */
   S3_PUBLIC_URL: optionalUrl,
   SES_FROM: z.string().default("Aurelia Estates <no-reply@aurelia.local>"),
   ENQUIRY_NOTIFY_EMAIL: optionalEmail,
@@ -72,7 +74,7 @@ export type Env = Omit<z.infer<typeof base>, "SESSION_SECRET" | "IP_HASH_SALT"> 
   IP_HASH_SALT: string;
   /** Real deployment (production or staging): placeholder addresses and hosts are refused. */
   STRICT_DELIVERY: boolean;
-  /** The production image running locally against LocalStack (APP_ENV=local). */
+  /** The production image running locally against local S3 and email (APP_ENV=local). */
   LOCAL_STACK: boolean;
   /**
    * Staging only: delivery problems that would stop production, reported instead (logged
@@ -108,15 +110,15 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   }
 
   // APP_ENV=local switches off the delivery checks below, so it is only accepted with a
-  // LocalStack endpoint: a real AWS task never sets AWS_ENDPOINT_URL, so a copied
+  // local S3 endpoint: a real AWS task never sets AWS_ENDPOINT_URL, so a copied
   // APP_ENV=local can't quietly disable them there.
-  const localStack = e.APP_ENV === "local";
-  if (localStack && !e.AWS_ENDPOINT_URL) {
-    problems.push("  APP_ENV: \"local\" is only for the local stack and needs AWS_ENDPOINT_URL (LocalStack); unset it on AWS");
+  const localRun = e.APP_ENV === "local";
+  if (localRun && !e.AWS_ENDPOINT_URL) {
+    problems.push("  APP_ENV: \"local\" is only for the local stack and needs AWS_ENDPOINT_URL (local S3); unset it on AWS");
   }
 
   // `next build` runs with NODE_ENV=production and placeholder values; the running server checks.
-  const strict = prod && !localStack && source.NEXT_PHASE !== BUILD_PHASE;
+  const strict = prod && !localRun && source.NEXT_PHASE !== BUILD_PHASE;
   const staging = e.APP_ENV === "staging";
   // Production refuses to start on these; staging starts and reports them
   const delivery: string[] = [];
@@ -142,7 +144,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     SESSION_SECRET: e.SESSION_SECRET || DEV_SECRET,
     IP_HASH_SALT: e.IP_HASH_SALT || "local-dev-salt",
     STRICT_DELIVERY: strict,
-    LOCAL_STACK: localStack,
+    LOCAL_STACK: localRun,
     DELIVERY_WARNINGS: staging ? delivery.map((d) => d.trim()) : [],
   };
 }

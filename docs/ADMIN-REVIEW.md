@@ -31,7 +31,7 @@ An outside review of the admin panel, made from screenshots, was checked against
 | `dc78c73` | The inbox lists newest first in every tab, as the dashboard does. |
 | `778eb75` | A live listing can't be saved without what publishing needs (price, address, location, photo). Drafts are unaffected. The dashboard lists live listings that are already missing details, read only. |
 | `cb5c73d` | Failed and stuck team alerts are flagged and filterable (`?alert=problem`). A retry first claims the row, so two retries send once. Resending a stuck alert asks for confirmation first. |
-| `0e70ab3`, `0dcd52e` | `APP_ENV` setting: real deployments refuse placeholder emails and hosts. `APP_ENV=local` requires LocalStack, so it can't switch the checks off on AWS. |
+| `0e70ab3`, `0dcd52e` | `APP_ENV` setting: real deployments refuse placeholder emails and hosts. `APP_ENV=local` requires a local S3 endpoint, so it can't switch the checks off on AWS. |
 
 ## Group B: visual
 
@@ -44,7 +44,7 @@ An outside review of the admin panel, made from screenshots, was checked against
 | `4f7c337` | Clearer wording on Settings and in the photo and 360° hints. |
 | `50ef105` | The listings table no longer widens the page on a phone. |
 
-LocalStack's trial licence ends on **14 January 2027** (see [DEVELOPMENT.md](DEVELOPMENT.md)). Moto is to be tested next.
+Local S3 and email need no licence since 25 December 2026 (see [DEVELOPMENT.md](DEVELOPMENT.md#local-s3-and-email)).
 
 ## Group C: listing form and type rules
 
@@ -133,16 +133,16 @@ For the group D screenshots, three temporary enquiries were added, then exactly 
 ## Not yet verified
 
 - The whole e2e suite hasn't passed in one run since the last fixes. Each failed test passed when rerun.
-- Real AWS (SES and S3) is untested; only LocalStack was used. Moto hasn't been tried.
+- Real AWS (SES and S3) is untested; only local stand-ins were used.
 - The CRM was tested with made-up enquiries, not real ones.
 - Matching repeat contacts by phone scans the whole enquiry table. That's fine at today's size but hasn't been load-tested.
 - The listings filter form is meant to work without JavaScript, but that hasn't been tested in a browser.
 - Only a sample of the screenshots was inspected.
-- Listing thumbnails have no fallback for a missing photo. LocalStack loses stored photos on restart, so test drafts show a broken-image icon.
+- Listing thumbnails have no fallback for a missing photo. The local S3 loses stored photos on restart, so test drafts show a broken-image icon.
 - The branch isn't pushed yet, and CI hasn't run on it.
 
 ## Next steps
 
 1. Push `phase-7/admin-review-integrated`, open its PR, and merge it with "Rebase and merge" once CI passes.
-2. Test Moto as a free LocalStack replacement before 14 January 2027.
+2. Replace the local S3 and email tool before its licence ends (done on 25 December 2026).
 3. Phases 7 and 8: Terraform and AWS (see ROADMAP).

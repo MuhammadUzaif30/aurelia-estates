@@ -1,6 +1,6 @@
 name: aurelia
 
-# `npm run db:up` / `npm run aws:up` start only Postgres / LocalStack for `npm run dev`.
+# `npm run db:up` / `npm run aws:up` start only Postgres / local S3 and email for `npm run dev`.
 # `docker compose up --build` runs the whole stack from the production image:
 #   db → migrate (one-off, tools image) → app (runner image) on http://localhost:3000
 # Seed demo content with `npm run stack:seed`, or create only an admin with
@@ -24,31 +24,45 @@ services:
       timeout: 3s
       retries: 10
 
-  # Local AWS: S3 (media uploads) and SES (enquiry email). See docker/localstack/init-aws.sh.
-  localstack:
-    image: localstack/localstack:2026.11.3
+  # Local S3 for media uploads: Moto, in memory, so uploads are gone when it restarts.
+  # docker/moto/start.py creates the bucket. No account or token needed.
+  moto:
+    image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
     restart: unless-stopped
+    entrypoint: ["python", "/start.py"]
     environment:
-      SERVICES: s3,ses,sesv2
-      # Read from .env by compose; required by recent LocalStack images (free account token)
-      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
       AWS_DEFAULT_REGION: ${AWS_REGION:-ap-southeast-2}
       S3_BUCKET: ${S3_BUCKET:-aurelia-media}
+      # Path-style URLs only: otherwise it takes "aws" in aws.localhost for a bucket name
+      S3_IGNORE_SUBDOMAIN_BUCKETNAME: "true"
     ports:
-      - "4566:4566"
+      - "127.0.0.1:4566:4566"
     networks:
       default:
-        # Inside the compose network this name reaches LocalStack; on the host it resolves
-        # publicly to 127.0.0.1 (the published port). One URL then works for the browser
-        # (uploads, images) and for the app container (presigning, HeadObject).
-        aliases: [localhost.localstack.cloud]
+        # Inside the compose network this name reaches Moto; browsers resolve *.localhost to
+        # this machine (the published port). One URL then works for the browser (uploads,
+        # images) and for the app container (presigning, HeadObject).
+        aliases: [aws.localhost]
     volumes:
-      - ./docker/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
-      - localstack-data:/var/lib/localstack
+      - ./docker/moto/start.py:/start.py:ro
     healthcheck:
-      # The image has python but no curl; healthy once init-aws.sh has finished
-      test: ["CMD", "python3", "-c", "import json,sys,urllib.request as u; sys.exit(0 if json.load(u.urlopen('http://localhost:4566/_localstack/init/ready'))['completed'] else 1)"]
-      interval: 5s
+      # start.py writes the file once the bucket is ready
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Local email: takes SES v2 calls and keeps them in an inbox at http://localhost:8005.
+  # Nothing is ever delivered.
+  ses:
+    build: ./docker/ses
+    image: aurelia-ses:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8005:8005"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8005/health-check').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
       timeout: 3s
       retries: 30
 
@@ -75,7 +89,7 @@ services:
       - "${APP_PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgresql://aurelia:aurelia@db:5432/aurelia?schema=public
-      # The production image on your machine: localhost, LocalStack and test addresses are
+      # The production image on your machine: localhost, local S3 and email, and test addresses are
       # fine here. Never set APP_ENV=local on AWS (it's refused without AWS_ENDPOINT_URL).
       APP_ENV: local
       SITE_URL: http://localhost:${APP_PORT:-3000}
@@ -85,20 +99,20 @@ services:
       IP_HASH_SALT: ${IP_HASH_SALT:-local-compose-ip-hash-salt}
       TRUST_PROXY_HOPS: "0"
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # LocalStack through its network alias (see the localstack service)
+      # Local S3 through its network alias (see the moto service); email goes to ses
       AWS_REGION: ${AWS_REGION:-ap-southeast-2}
-      AWS_ENDPOINT_URL: http://localhost.localstack.cloud:4566
+      AWS_ENDPOINT_URL: http://aws.localhost:4566
+      AWS_ENDPOINT_URL_SESV2: http://ses:8005
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
       S3_BUCKET: ${S3_BUCKET:-aurelia-media}
-      S3_PUBLIC_URL: http://localhost.localstack.cloud:4566/${S3_BUCKET:-aurelia-media}
+      S3_PUBLIC_URL: http://aws.localhost:4566/${S3_BUCKET:-aurelia-media}
       SES_FROM: ${SES_FROM:-Aurelia Estates <no-reply@aurelia.local>}
       ENQUIRY_NOTIFY_EMAIL: ${ENQUIRY_NOTIFY_EMAIL:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
-      # Optional: without LOCALSTACK_AUTH_TOKEN LocalStack exits; the site still runs, and
-      # uploads and email fail with clear errors.
-      localstack: { condition: service_started, required: false }
+      moto: { condition: service_healthy }
+      ses: { condition: service_healthy }
     # Hardening the production task mirrors: read-only root, writable caches only
     read_only: true
     tmpfs:
@@ -117,4 +131,3 @@ services:
 
 volumes:
   db-data:
-  localstack-data:

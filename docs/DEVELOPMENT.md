@@ -5,7 +5,7 @@ How to run, test and configure the app in more detail than the [README](../READM
 ## Daily commands
 
 ```bash
-npm run db:up && npm run aws:up   # Postgres, and LocalStack (S3 + SES; needs LOCALSTACK_AUTH_TOKEN in .env)
+npm run db:up && npm run aws:up   # Postgres, and local S3 and email (inbox: http://localhost:8005)
 npm run db:migrate && npm run db:seed
 npm run dev                       # http://localhost:3000, admin at /admin
 npx tsc --noEmit && npm run lint && npm test   # before every commit
@@ -32,7 +32,20 @@ echo "SESSION_SECRET=\"$(openssl rand -base64 48)\"" >> .env
 echo "IP_HASH_SALT=\"$(openssl rand -base64 24)\"" >> .env
 ```
 
-Then `npm run test:e2e:core` runs without LocalStack. `npm run build` needs the same two values.
+Then `npm run test:e2e:core` runs without the local S3 and email. `npm run build` needs the same two values.
+
+## Local S3 and email
+
+`npm run aws:up` starts two containers. Neither needs an account or a token, and both versions are pinned.
+
+| Service | Tool | Address | Set by |
+| --- | --- | --- | --- |
+| S3 | [Moto](https://github.com/getmoto/moto) 5.2.7 (`docker/moto/start.py` creates the bucket) | http://localhost:4566 | `AWS_ENDPOINT_URL`, `S3_PUBLIC_URL` |
+| Email | [aws-ses-v2-local](https://github.com/domdomegg/aws-ses-v2-local) 2.11.0 (`docker/ses`) | http://localhost:8005, also the inbox | `AWS_ENDPOINT_URL_SESV2` |
+
+- **Both keep everything in memory.** Restarting Moto deletes uploaded photos, and listings that used them show a broken image. Run `npm run db:seed` for a clean start (it wipes content).
+- **Moto doesn't enforce the upload form's rules:** maximum size, expiry, file type, exact key and the pending tag. `tests/unit/upload-form.test.ts` checks that the form states them, and `npm run check:upload-rules` checks that real S3 enforces them ([RUNBOOK.md](RUNBOOK.md#7-check-the-upload-rules-against-real-s3)). The server still checks every stored file itself, locally too.
+- **Your `.env` is from before December 2026?** Add `AWS_ENDPOINT_URL_SESV2="http://localhost:8005"`. Without it, email goes to Moto and never reaches the inbox.
 
 ## Tests and where they run
 
@@ -41,7 +54,7 @@ Playwright runs against a production build on port 3100. It never touches the de
 | Project | Command | Runs | Needs |
 | --- | --- | --- | --- |
 | `core` | `npm run test:e2e:core` | every pull request and push to main (`ci.yml`, job `e2e-core`) | Postgres only; no secrets |
-| `full` | `npm run test:e2e` | push to main, nightly at 02:17 UTC, and on demand (`e2e-full.yml`) | Postgres and LocalStack (`npm run aws:up`) |
+| `full` | `npm run test:e2e` | push to main, nightly at 02:17 UTC, and on demand (`e2e-full.yml`) | Postgres, and local S3 and email (`npm run aws:up`) |
 | `mobile` | runs with both commands above | alongside `core` and `full` | a Pixel 7 viewport (Chromium) |
 
 Two more tags pick tests for the projects:
@@ -50,8 +63,7 @@ Two more tags pick tests for the projects:
 
 - **Core** covers public search and filters, the enquiry form (validation, honeypot, per-IP rate limit, the admin inbox), health endpoints, real 404s, sign-in and account security, listing and advisor admin without uploads, settings, and content created after the build.
 - **`@aws` only** (in `full`): photo and 360° uploads and their storage clean-up (`admin-media`, the upload paths in `admin-listings` and `admin-agents-settings`), and every email assertion (`admin-enquiries`).
-- **The LocalStack secret.** `e2e-full.yml` reads the `LOCALSTACK_AUTH_TOKEN` repository secret (Settings → Secrets and variables → Actions) in the single step that starts LocalStack. The workflow never runs on `pull_request` or `pull_request_target`, so code from a fork can't read it.
-- **LocalStack licence: the local trial ends on 14 January 2027.** The token in use is a trial (it covers S3, SES v2 and persistence). After that date, the free Hobby plan is non-commercial only and doesn't include SES v2, which the app sends email with, or persistence; without a valid licence the container may not start. Affected: `npm run aws:up`, `npm run stack:up`, local uploads and email, and the `@aws` e2e tests (`e2e-full.yml` depends on whatever plan its secret belongs to). Not affected: unit tests, the `core` e2e project and the Docker smoke test. Planned: test Moto (open source, S3 and SES v2) as a replacement.
+- **No secrets.** `e2e-full.yml` starts the same two containers. It's too slow for every pull request, but you can start it on a branch: `gh workflow run e2e-full.yml --ref <branch>`.
 - **When it fails.** A failed full run uploads the Playwright report and traces as an artifact and opens an issue labelled `e2e-full` (or comments on the open one). The README's badge shows the latest run on main.
 - To run a single tag locally: `npx playwright test --project=full --grep @aws`.
 - **Other checks on every PR:** a gitleaks secrets scan of the new commits (reviewed false positives are pinned by fingerprint in `.gitleaksignore`), and CodeQL code scanning of the TypeScript and the workflows (`codeql.yml`, also weekly). Merging into `main` needs a PR with these checks passing.
@@ -60,13 +72,13 @@ Two more tags pick tests for the projects:
 
 ## Run it in Docker
 
-The production image runs the whole stack locally: Postgres, LocalStack, a one-off migration, then the app on http://localhost:3000.
+The production image runs the whole stack locally: Postgres, S3 and email stand-ins, a one-off migration, then the app on http://localhost:3000.
 
 ```bash
 npm run stack:up          # build the images, migrate, start; waits until the app is healthy
 npm run stack:seed        # demo content and the local admin (wipes content), or…
 npm run stack:bootstrap   # …only the admin, for an empty site
-docker compose stop app   # stop the app; db and LocalStack keep running for `npm run dev`
+docker compose stop app   # stop the app; the database, S3 and email keep running for `npm run dev`
 ```
 
 - **Two images from one Dockerfile.** `runner` (the default) is the web app: Next.js standalone output, non-root (uid 1000), with no npm or yarn, and it works with a read-only root filesystem. `tools` is **for one-off tasks only** (`prisma migrate deploy`, `tsx scripts/admin-bootstrap.ts`, `tsx scripts/media-reconcile.ts`, and `prisma db seed` locally). It has the full `node_modules` but no npm and is never run as a service. Migrations are a separate step, never run on start-up.

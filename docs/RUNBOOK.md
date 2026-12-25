@@ -148,6 +148,24 @@ aws logs filter-log-events --log-group-name /ecs/aurelia-staging --filter-patter
 
 Give the owner the site address (it's new every session), the dashboard's address (`terraform output -raw dashboard_url`), the snapshot it came from and the hourly cost. The guard takes staging down 4 hours after it started.
 
+### 7. Check the upload rules against real S3
+
+Do this in the next session, and again after any change to the upload form, the media bucket or its CDN. The local S3 ignores these rules, so no other test proves them.
+
+```sh
+( export AWS_REGION=ap-southeast-2
+  export S3_BUCKET="$(terraform -chdir=infra/envs/staging/persistent output -raw media_bucket_name)"
+  export S3_PUBLIC_URL="$(terraform -chdir=infra/envs/staging/persistent output -raw media_public_url)"
+  env -u AWS_ENDPOINT_URL npm run -s check:upload-rules )
+```
+
+Every line must say `PASS`:
+
+- an oversized file, a wrong file type and an expired form are refused, and so are a changed file name and a missing pending tag;
+- a pending upload can't be read through the media CDN (403), and the same file can once its tag is removed. The second half shows that the 403 came from the tag.
+
+It uses the app's own upload form and deletes its test files. It takes about 20 seconds and prints no names, because the bucket's name contains the account ID. Then upload one photo in the admin: that covers the app's own role and the bucket's CORS rule, which this doesn't.
+
 ### While it's up
 
 - **The owner suddenly gets 403 everywhere:** their IP address has probably changed. Update the secret and run "Staging up" again; only the WAF's address list changes.

@@ -20,7 +20,7 @@ describe("placeholder addresses", () => {
   });
 
   it("flags local hosts for the site URL", () => {
-    for (const h of ["localhost", "127.0.0.1", "localhost.localstack.cloud.local", "aurelia.local", "::1"]) expect(isPlaceholderHost(h), h).toBe(true);
+    for (const h of ["localhost", "127.0.0.1", "aws.localhost.local", "aurelia.local", "::1"]) expect(isPlaceholderHost(h), h).toBe(true);
     expect(isPlaceholderHost("aurelia-estates.pk")).toBe(false);
     expect(isPlaceholderHost("d111111abcdef8.cloudfront.net")).toBe(false);
   });

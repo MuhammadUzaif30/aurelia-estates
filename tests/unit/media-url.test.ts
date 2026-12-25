@@ -6,7 +6,7 @@ describe("isOptimizableMedia", () => {
     "optimizes %s",
     (u) => expect(isOptimizableMedia(u)).toBe(true),
   );
-  it.each(["http://localhost:4566/aurelia-media/x.jpg", "http://localhost.localstack.cloud:4566/b/x.jpg", "//evil.example/x.jpg", "nonsense"])(
+  it.each(["http://localhost:4566/aurelia-media/x.jpg", "http://aws.localhost:4566/b/x.jpg", "//evil.example/x.jpg", "nonsense"])(
     "serves %s unoptimized",
     (u) => expect(isOptimizableMedia(u)).toBe(false),
   );
