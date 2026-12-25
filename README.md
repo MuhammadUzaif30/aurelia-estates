@@ -242,10 +242,14 @@ The admin is at `/admin`: `admin@aurelia.local`, password `change-me-locally`. I
 
 ## Credits
 
-- **Photos:** [Unsplash](https://unsplash.com), under the [Unsplash License](https://unsplash.com/license).
+- **Villa images, day and night:** generated with Google Flow, an AI image tool.
+- **Home page photo on phones:** [Unsplash](https://images.unsplash.com/photo-1600585154340-be6161a56a0c), under the [Unsplash License](https://unsplash.com/license).
+- **Listing, advisor and other photos:** [Unsplash](https://unsplash.com), under the same licence.
 - **360° sample panoramas:** [Hotel Room](https://polyhaven.com/a/hotel_room) and [Lebombo](https://polyhaven.com/a/lebombo) by Greg Zaal, [Poly Haven](https://polyhaven.com/license), CC0.
 - **Map:** [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
 - **Typefaces:** Newsreader and Jost.
+
+Built with Claude Code as a coding agent. I set the requirements, made the architecture and cost decisions, and tested it on live AWS.
 
 The agency, its advisors and its listings are fictional. The portraits are stock photos, not the people named.
 
