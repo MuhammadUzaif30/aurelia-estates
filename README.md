@@ -3,118 +3,254 @@
 [![CI](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/ci.yml)
 [![E2E full](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/e2e-full.yml/badge.svg?branch=main)](https://github.com/MuhammadUzaif30/aurelia-estates/actions/workflows/e2e-full.yml)
 
-A real-estate site for Islamabad listings, with an admin panel for listings, photos and 360° tours, enquiries (emailed via SES), agents and site settings. It is built with Next.js 16, Prisma 7 and Postgres, and runs on AWS (S3, SES, later ECS behind CloudFront).
+A real-estate site for a fictional agency in Islamabad, with its own admin panel. It runs on AWS from Terraform, with blue/green deploys that roll back by themselves.
 
-The build plan, decisions and status are in [docs/ROADMAP.md](docs/ROADMAP.md). A fuller README (architecture, costs, screenshots) is planned for phase 11.
+![The home page: a modern villa at dusk under the line "Extraordinary homes, quietly found."](docs/images/home-staging.webp)
+<sub>The home page on live staging, 22 December 2026. The villa is an illustrative render.</sub>
+
+**In one minute**
+
+- **A complete product:** public site, admin panel, photo and 360° uploads, enquiries by email.
+- **Real infrastructure:** CloudFront, WAF, ECS Fargate, RDS, S3 and SES, all in Terraform.
+- **Safe deploys:** I deployed a version that was broken on purpose. AWS rolled it back in about 8 minutes, and all 264 visitor requests made meanwhile succeeded.
+- **Controlled cost:** staging exists only while it's needed, for about $0.17 an hour, and takes itself down after 4 hours.
+
+Staging is normally down, so there's no permanent demo link. The images here show it running, and it [runs locally](#run-it-locally) in a few commands.
+
+![Scrolling the home page lifts the villa's upper floor, then a listing opens](docs/images/demo.gif)
+<sub>Local app.</sub>
+
+**Contents:** [Features](#features) · [Stack](#stack) · [Architecture](#architecture) · [How a deploy works](#how-a-deploy-works) · [Security](#security) · [Cost](#cost) · [Decisions](#decisions-and-trade-offs) · [Problems found on AWS](#problems-found-and-fixed-on-real-aws) · [Known limits](#known-limits) · [Run it locally](#run-it-locally) · [Screenshots](#screenshots) · [Credits](#credits)
+
+## Features
+
+**For visitors**
+- Search and filters kept in the URL, with grid and 3D map views
+- Listing pages with a gallery, floor plan, 360° tour and enquiry form
+- Prices in crore and lakh, plot sizes in kanal and marla
+- Light and dark themes, and reduced motion respected
+
+**For the agency**
+- Listings with drafts, a preview, a publish checklist and redirects from old addresses
+- Uploads straight from the browser to S3, checked and resized on the server
+- An enquiry inbox with status, notes, an assigned agent, follow-up dates and a retry for failed alerts
+- Agents, site settings, and a password change that signs out every other session
+
+## Stack
+
+| Part | Built with |
+| --- | --- |
+| App | Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4 |
+| Motion and 3D | GSAP, Lenis, Three.js, MapLibre |
+| Data | PostgreSQL 16, Prisma 7 |
+| AWS | CloudFront, WAF, ECS Fargate, RDS, S3, SES, Secrets Manager, CloudWatch, CloudTrail |
+| Delivery | Terraform, GitHub Actions with OIDC, Docker |
+| Tests | Vitest, Playwright, axe-core, LocalStack |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  visitor(["Browser"])
+  owner(["Owner's inbox"])
+  gha["GitHub Actions<br/>OIDC, no stored keys"]
+
+  subgraph edge["AWS edge"]
+    waf["WAF"]
+    site["CloudFront: site"]
+    media["CloudFront: media"]
+  end
+
+  subgraph sydney["AWS Sydney, ap-southeast-2"]
+    subgraph vpc["VPC, two availability zones"]
+      nat["NAT gateway<br/>public subnet"]
+      subgraph appnet["Private app subnets"]
+        alb["Internal load balancer"]
+        subgraph app["App on ECS Fargate"]
+          blue["Blue: serving"]
+          green["Green: only<br/>during a deploy"]
+        end
+        tasks["One-off tasks<br/>migrate, smoke test"]
+      end
+      subgraph dbnet["Private database subnets"]
+        rds[("RDS PostgreSQL 16")]
+      end
+    end
+    s3[("S3: media")]
+    ses["SES: email"]
+    sm["Secrets Manager<br/>SSM parameters"]
+    ecr["ECR: images"]
+    cw["CloudWatch<br/>logs, alarms, dashboard"]
+    sns["SNS: alerts"]
+  end
+
+  visitor -->|HTTPS| waf --> site
+  visitor -->|photos| media --> s3
+  visitor -->|admin uploads| s3
+  site -->|VPC origin| alb --> app
+  tasks -->|test listener| alb
+  tasks --> rds
+  app --> rds
+  app -->|S3 endpoint| s3
+  app --> nat --> ses
+  ecr -.->|image| app
+  sm -.->|at task start| app
+  app -.->|logs, metrics| cw
+  cw --> sns --> owner
+  ses -->|bounces| sns
+  gha -->|push images| ecr
+  gha -->|deploy| app
+```
+
+The infrastructure is split by lifetime, so a session can be destroyed without losing anything:
+
+| Terraform stack | Holds | Lifetime |
+| --- | --- | --- |
+| [`bootstrap`](infra/bootstrap) | state bucket, GitHub roles, budget alerts | always on |
+| [`envs/shared`](infra/envs/shared) | the two image repositories | always on |
+| [`envs/staging/persistent`](infra/envs/staging/persistent) | media and its CDN, secrets, email identity, alert topics, audit trail | always on |
+| [`envs/staging/ephemeral`](infra/envs/staging/ephemeral) | network, database, app, load balancer, site CDN, WAF, alarms | up for a session, then destroyed with a snapshot |
+
+More detail: [infra/README.md](infra/README.md).
+
+## How a deploy works
+
+```mermaid
+flowchart LR
+  pr["Pull request<br/>lint, types, tests,<br/>Trivy, CodeQL"] --> main["Merge to main<br/>CI again"]
+  main --> img["Build images once<br/>push to ECR"]
+  img --> scan{"ECR scan:<br/>critical or high?"}
+  scan -->|yes| stop["Stop"]
+  scan -->|no| mig["Snapshot and migrate<br/>only if needed"]
+  mig --> green["Start green<br/>beside blue"]
+  green --> smoke{"Healthy, and<br/>smoke test passes?"}
+  smoke -->|yes| switch["Move visitors<br/>watch 10 minutes"]
+  smoke -->|no| back["Roll back to blue"]
+  switch -->|alarm or failed test| back
+  switch -->|calm| done["Blue stops"]
+```
+
+1. **CI** runs lint, types, unit tests, a build, browser tests, a secrets scan, CodeQL and a Trivy scan of both images.
+2. **Images** are built once per commit and tagged with its SHA. A critical or high finding stops the pipeline.
+3. **Blue/green:** ECS starts the new version beside the old one. A smoke test runs against it on a private listener that visitors can't reach.
+4. **The switch** moves all visitors at once. The smoke test runs again through CloudFront, and five alarms are watched for 10 minutes.
+5. **Any failure rolls back** to the old version, which is still running. If staging is down, the deploy ends there and the next session uses the new images.
+
+**Measured on live staging**
+
+| What | Result |
+| --- | --- |
+| Rollback of a broken version, 22 December | the alarm fired after about 6 minutes, and the old version was fully back about 90 seconds later |
+| Visitor requests during that rollback | 264 of 264 succeeded |
+| A normal blue/green deploy, with the 10-minute watch | 14 min 46 s |
+| Bringing staging up from a snapshot | 22 min |
+| Automatic teardown | 16 min 33 s |
+
+For the rollback test, a copy of the deploy script started a version that answered 503 to every request.
+
+## Security
+
+- **No AWS keys in GitHub.** Workflows get short-lived credentials through OIDC. There's a role each for planning, pushing images and running staging, and a permissions boundary limits them all.
+- **Private by default.** The load balancer, app and database have no public address. On staging, the WAF lets in only the owner and the smoke test.
+- **Least privilege per task.** Each task reads only its own secrets. The app's database user can't change the schema.
+- **Locked-down containers:** non-root, read-only filesystem, no Linux capabilities, and ECS Exec (remote shell) switched off.
+- **Generated secrets stay out of Terraform's state,** through write-only arguments.
+- **Verified TLS to the database,** for both the app and migrations. CI proves that a wrong certificate is refused.
+- **Uploads aren't trusted.** The server checks the stored file's real type and size, and removes its metadata, GPS location included.
+- **Sign-in and forms:** login lockouts, sessions that can be revoked, per-address limits on enquiries, and a Content-Security-Policy.
+- **Terraform plans are checked by a script.** Starting a session may only create and a teardown may only destroy. Repeating "up" may only change the WAF's address list. Anything else stops before AWS is touched.
+
+## Cost
+
+| | Cost | Basis |
+| --- | --- | --- |
+| Staging, per hour | about $0.165 | list prices in Sydney |
+| Last session, 4.6 hours | about $0.76 | hours × rate; not yet compared with the bill |
+| Always-on parts | a few dollars a month | estimate: mostly the state's KMS key (about $1), four secrets ($1.60) and stored images |
+| Staging left on 24/7 | about $120 a month | estimate, plus the always-on parts |
+
+**Staging takes itself down.** An hourly guard destroys it after 4 hours, or once the month's usage reaches $15, and always takes a database snapshot first. If GitHub fails, timers inside AWS stop the app and the database after 6 hours. On 22 December the guard did its job unattended and left nothing running.
+
+The [cost table](infra/README.md#costs-rough-sydney) has every item.
+
+## Decisions and trade-offs
+
+| Decision | Why | What it costs |
+| --- | --- | --- |
+| Staging is created and destroyed per session | cents instead of about $120 a month | about 22 minutes to start, and no permanent demo |
+| ECS's own blue/green, not CodeDeploy | AWS recommends it for ECS, and it needs no Lambda functions | a less familiar name |
+| The build never reads the database | one image works in every environment | listings render on request, from cached data |
+| One NAT gateway, one database, one app task | cost | no protection against losing a zone |
+| No custom domain | no yearly cost for a portfolio project | a new address each session, and weaker email delivery |
+| Migrations run before the switch | the old version keeps serving if one fails | every migration must work with both versions |
+
+## Problems found and fixed on real AWS
+
+None of these showed up locally. Each needed the real account.
+
+- **The app restarted every few minutes.** Fargate sets `HOSTNAME`, so Next.js stopped listening on `127.0.0.1`, where the container health check looks. The load balancer still called it healthy. ([#36](https://github.com/MuhammadUzaif30/aurelia-estates/pull/36))
+- **Every email was refused.** The policy used a tag condition that SES doesn't support for sending, though the IAM simulator had allowed it. It's now limited by sender address. ([#39](https://github.com/MuhammadUzaif30/aurelia-estates/pull/39))
+- **The first launch stopped at 47 of 66 resources,** because of an apostrophe in a security group's description. ([#35](https://github.com/MuhammadUzaif30/aurelia-estates/pull/35))
+- **The budget couldn't alert.** AWS credits counted as negative spending, so it read $0. ([#44](https://github.com/MuhammadUzaif30/aurelia-estates/pull/44))
+- **The hourly guard never ran.** GitHub's schedule didn't fire once in a 2.4-hour session, so the guard now starts its own next run. ([#52](https://github.com/MuhammadUzaif30/aurelia-estates/pull/52))
+- **The first automated teardown failed,** on a permission AWS checks only when the NAT gateway has already released its address. ([#54](https://github.com/MuhammadUzaif30/aurelia-estates/pull/54))
+
+## Known limits
+
+- **No custom domain.** Staging gets a new `*.cloudfront.net` address each session.
+- **Email is in the SES sandbox,** so it reaches only verified addresses. It's sent from a Gmail address, which can land in spam.
+- **Production is [documented](docs/PROD.md), not built.**
+- **The smoke-test gate hasn't stopped a deploy live.** It has passed good versions, but the rollback test was caught earlier, by an alarm.
+- **One app task.** With more, an admin's edit would reach only one task's cache at first. [The options](docs/DEVELOPMENT.md#running-more-than-one-app-task) are written down.
+- **A form left open during a deploy** may fail when it's sent.
+- **CloudFront reaches the load balancer over HTTP,** on a private connection inside AWS.
 
 ## Run it locally
 
+You need Node.js 22 or newer, and Docker.
+
 ```bash
-cp .env.example .env              # add LOCALSTACK_AUTH_TOKEN for uploads and email
+git clone https://github.com/MuhammadUzaif30/aurelia-estates.git
+cd aurelia-estates
+cp .env.example .env
 npm install
-npm run db:up && npm run aws:up   # Postgres and LocalStack (S3 + SES) in Docker
-npm run db:migrate && npm run db:seed
-npm run dev                       # http://localhost:3000, admin at /admin
+npm run db:up                             # PostgreSQL in Docker, on port 5432; waits until it's ready
+npm run db:migrate && npm run db:seed     # sample listings and a local admin
+npm run dev                               # http://localhost:3000
 ```
 
-Checks: `npx tsc --noEmit`, `npm run lint`, `npm test` (unit), and the Playwright suites below.
+The admin is at `/admin`: `admin@aurelia.local`, password `change-me-locally`. If port 5432 is taken, [use another one](docs/DEVELOPMENT.md#port-5432-already-taken).
 
-## Tests and where they run
+**Uploads and email** also need [LocalStack](https://www.localstack.cloud). Put its token in `.env` as `LOCALSTACK_AUTH_TOKEN`, then run `npm run aws:up`. Everything else works without it.
 
-Playwright runs against a production build on port 3100. It never touches the development database: every run uses its own database, `aurelia_e2e` on the same Postgres server (or `E2E_DATABASE_URL`), which `tests/e2e/prepare-db.ts` creates, migrates and reseeds before the server starts. Its name must contain `e2e`, so a misconfiguration can't wipe real data. Tests that need AWS (S3 uploads or SES email) are tagged `@aws`, one test at a time, so a spec keeps its other tests in core.
+**Tests:** `npm test` runs the unit tests. The browser tests need [a few more steps](docs/DEVELOPMENT.md#browser-tests-on-a-new-machine). Docker, the full test suite, database settings and admin accounts are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) too.
 
-| Project | Command | Runs | Needs |
-| --- | --- | --- | --- |
-| `core` | `npm run test:e2e:core` | every pull request and push to main (`ci.yml`, job `e2e-core`) | Postgres only; no secrets |
-| `full` | `npm run test:e2e` | push to main, nightly at 02:17 UTC, and on demand (`e2e-full.yml`) | Postgres and LocalStack (`npm run aws:up`) |
-| `mobile` | runs with both commands above | alongside `core` and `full` | a Pixel 7 viewport (Chromium) |
+## Screenshots
 
-Two more tags pick tests for the projects:
-- `@mobile`: phone-only tests (the menu, no sideways scrolling, filters and the enquiry form by touch). Only the `mobile` project runs them.
-- `@a11y`: axe-core scans against WCAG 2.2 AA of every public page type, the 404, the login and the main admin screens, in both themes. They run at desktop size and again on the phone, and any violation fails the test.
+| | |
+| --- | --- |
+| ![A listing page with its title, price and photos](docs/images/listing-local.webp)<br/><sub>A listing. **Local.**</sub> | ![Property search with filters and listing cards](docs/images/properties-local.webp)<br/><sub>Search and filters. **Local.**</sub> |
+| ![The admin dashboard with counts and latest enquiries](docs/images/admin-dashboard-local.webp)<br/><sub>Admin dashboard, sample data. **Local.**</sub> | ![The admin's table of listings](docs/images/admin-listings-local.webp)<br/><sub>Listings in the admin. **Local.**</sub> |
+| ![The app's ECS service, active with one healthy task](docs/images/ecs-staging.webp)<br/><sub>The app on ECS, 17 December. **Live staging.**</sub> | ![A graph of requests with no errors](docs/images/requests-staging.webp)<br/><sub>Requests and errors, 22 December. **Live staging.**</sub> |
+| ![GitHub Actions: a blue/green deploy that finished in 14 minutes 46 seconds](docs/images/deploy-staging.webp)<br/><sub>A blue/green deploy. **Live staging.**</sub> | ![GitHub Actions: the guard waits, checks, and destroys staging](docs/images/guard-staging.webp)<br/><sub>The guard's own teardown, 22 December. **Live staging.**</sub> |
 
-- **Core** covers public search and filters, the enquiry form (validation, honeypot, per-IP rate limit, the admin inbox), health endpoints, real 404s, sign-in and account security, listing and advisor admin without uploads, settings, and content created after the build.
-- **`@aws` only** (in `full`): photo and 360° uploads and their storage clean-up (`admin-media`, the upload paths in `admin-listings` and `admin-agents-settings`), and every email assertion (`admin-enquiries`).
-- **The LocalStack secret.** `e2e-full.yml` reads the `LOCALSTACK_AUTH_TOKEN` repository secret (Settings → Secrets and variables → Actions) in the single step that starts LocalStack. The workflow never runs on `pull_request` or `pull_request_target`, so code from a fork can't read it.
-- **LocalStack licence: the local trial ends on 14 January 2027.** The token in use is a trial (it covers S3, SES v2 and persistence). After that date, the free Hobby plan is non-commercial only and doesn't include SES v2, which the app sends email with, or persistence; without a valid licence the container may not start. Affected: `npm run aws:up`, `npm run stack:up`, local uploads and email, and the `@aws` e2e tests (`e2e-full.yml` depends on whatever plan its secret belongs to). Not affected: unit tests, the `core` e2e project and the Docker smoke test. Planned: test Moto (open source, S3 and SES v2) as a replacement after admin review group D.
-- **When it fails.** A failed full run uploads the Playwright report and traces as an artifact and opens an issue labelled `e2e-full` (or comments on the open one). The badge above shows the latest run on main.
-- To run a single tag locally: `npx playwright test --project=full --grep @aws`.
-- **Other checks on every PR:** a gitleaks secrets scan of the new commits (reviewed false positives are pinned by fingerprint in `.gitleaksignore`), and CodeQL code scanning of the TypeScript and the workflows (`codeql.yml`, also weekly). Merging into `main` needs a PR with these checks passing.
-- **Infrastructure checks.** Changes under `infra/` run `terraform fmt`, `validate`, tflint and checkov (`terraform.yml`). The AWS stacks and how to apply them are described in `infra/bootstrap/README.md`.
-- **CI details.** `e2e-core` runs inside the Playwright container image, whose tag must match `@playwright/test` (the job fails with a clear message when Dependabot bumps one without the other). PRs and pushes that only touch `docs/` or Markdown skip the Docker and e2e jobs.
+<p>
+  <img src="docs/images/home-mobile-staging.webp" width="240" alt="The home page on a phone">
+  <img src="docs/images/listing-mobile-local.webp" width="240" alt="A listing on a phone">
+</p>
+<sub>On a phone: the home page on live staging, and a listing on the local app.</sub>
 
-## Run it in Docker
+## Credits
 
-The production image runs the whole stack locally: Postgres, LocalStack, a one-off migration, then the app on http://localhost:3000.
+- **Villa images, day and night:** generated with Google Flow, an AI image tool.
+- **Home page photo on phones:** [Unsplash](https://images.unsplash.com/photo-1600585154340-be6161a56a0c), under the [Unsplash License](https://unsplash.com/license).
+- **Listing, advisor and other photos:** [Unsplash](https://unsplash.com), under the same licence.
+- **360° sample panoramas:** [Hotel Room](https://polyhaven.com/a/hotel_room) and [Lebombo](https://polyhaven.com/a/lebombo) by Greg Zaal, [Poly Haven](https://polyhaven.com/license), CC0.
+- **Map:** [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- **Typefaces:** Newsreader and Jost.
 
-```bash
-npm run stack:up          # build the images, migrate, start; waits until the app is healthy
-npm run stack:seed        # demo content and the local admin (wipes content), or…
-npm run stack:bootstrap   # …only the admin, for an empty site
-docker compose stop app   # stop the app; db and LocalStack keep running for `npm run dev`
-```
+Built with Claude Code as a coding agent. I set the requirements, made the architecture and cost decisions, and tested it on live AWS.
 
-- **Two images from one Dockerfile.** `runner` (the default) is the web app: Next.js standalone output, non-root (uid 1000), with no npm or yarn, and it works with a read-only root filesystem. `tools` is **for one-off tasks only** (`prisma migrate deploy`, `tsx scripts/admin-bootstrap.ts`, `tsx scripts/media-reconcile.ts`, and `prisma db seed` locally). It has the full `node_modules` but no npm and is never run as a service. Migrations are a separate step, never run on start-up.
-- **Built once, configured at run time.** The build needs no database and no secrets: content renders on request and is cached, and the CSP and media origins come from the environment the container runs in. The same image is promoted from environment to environment.
-- **Secrets.** The `SESSION_SECRET` / `IP_HASH_SALT` defaults in `docker-compose.yml` are for local use only. In production they come from AWS Secrets Manager.
-- **Health.** `GET /api/health` is liveness (no database), for the load balancer and the container `HEALTHCHECK`. `GET /api/health/db` checks the database (503 when it's unreachable) and is for deploy gates and compose only; it is not meant to be public.
-- **Smoke test.** `scripts/docker-smoke.sh` runs the image against a fresh, empty database. CI runs it on every PR, along with hadolint and a Trivy scan: the scan fails the build on fixable critical or high CVEs in either image. The `tools` image includes `openssl` so the Prisma CLI can detect libssl; the app image doesn't need it.
+The agency, its advisors and its listings are fictional. The portraits are stock photos, not the people named.
 
-## Running more than one app task
-
-Each app task keeps its own in-memory cache: the `"use cache"` data, the ISR pages and the listing-slug lookups. An admin edit refreshes only the task that handled it, so other tasks can serve the old content until their copies expire (issue #9).
-
-- **Staging runs one task**, so the question doesn't arise.
-- **Prod runs two tasks only for demos,** with a short `cacheLife` on public data so the tasks converge within minutes of an edit.
-- **The alternative, not built:** a shared cache. Next.js's `cacheHandlers` option can point the `"use cache"` layer at a shared store such as Redis on ElastiCache, and `refreshTags()` then invalidates tags on every task at once. It gives instant consistency across any number of tasks, for about $15 a month more (the smallest ElastiCache node) plus a cache-handler module. Worth it if the site ever needs more than one task all the time.
-
-## Database connection
-
-- **Locally, in Compose and in CI:** set `DATABASE_URL`.
-- **On AWS:** set `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`, plus `DB_PORT` if it isn't 5432. Don't set `DATABASE_URL` as well.
-  - The password is injected from Secrets Manager.
-  - The images set `DB_TLS_CA` to the AWS RDS root certificates for ap-southeast-2. They're downloaded at build time and pinned by checksum.
-- **How the connection string is built** (`src/lib/database-url.ts`): one per driver, and **both always verify the server's certificate and host name**:
-  - for the app and scripts (node-pg): `sslmode=verify-full&sslrootcert=…`;
-  - for `prisma migrate`: `sslmode=require&sslcert=…&sslaccept=strict`.
-  
-  The two drivers read TLS settings differently. Given node-pg's settings, Prisma's engine connects *without* checking the certificate. Given Prisma's settings, node-pg reads `sslcert` as a client certificate.
-- **Tested in CI:** `scripts/db-tls-smoke.sh` runs the tools image against a throwaway TLS PostgreSQL. For each driver, the right CA connects, while a wrong CA and an uncovered host name are refused.
-
-## Admin access
-
-There is a single admin role; accounts are created from the command line, never from the site.
-
-### Locally
-
-`npm run db:seed` creates `admin@aurelia.local` with the password `change-me-locally`, or with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` if you set them.
-
-### The first production admin
-
-**Do not run `npm run db:seed` against production.** It deletes all listings, agents and enquiries and inserts demo content. Create the admin with `admin:bootstrap`, which only touches the admin account:
-
-```bash
-NODE_ENV=production \
-SEED_ADMIN_EMAIL=owner@yourdomain.com \
-SEED_ADMIN_PASSWORD='<a strong, unique password>' \
-npm run admin:bootstrap
-```
-
-- It runs against the production database. On AWS it runs as a one-off ECS task with the `DB_*` settings, and the password is injected from Secrets Manager (see "Database connection" above).
-- With `NODE_ENV=production`, the script **refuses** an unset password, the local default `change-me-locally`, and anything that fails the password rules below. The seed has the same guard.
-- It creates the admin only if that email doesn't exist yet; otherwise it changes nothing, so running it twice is safe.
-- Afterwards, sign in at `/admin`, change the password under **Account**, and remove `SEED_ADMIN_PASSWORD` from wherever it was set.
-
-Password rules: 12 to 128 characters; at least three of lowercase, uppercase, numbers and symbols (or a passphrase of 20+ characters); not a common or default password; not containing the email's name.
-
-### Rotating the password
-
-- **Routine:** go to **Account** in the admin. Changing the password needs the current one. It signs out every other session immediately (the session version is bumped), and the current browser stays signed in. Wrong current passwords count towards the same lockout as sign-ins: 5 per IP per 15 minutes, 10 per account per hour.
-- **Lost password, or a suspected compromise:** reset it from the command line. This sets the new password, signs out all of that admin's sessions and clears their failed sign-ins:
-
-  ```bash
-  NODE_ENV=production SEED_ADMIN_EMAIL=owner@yourdomain.com SEED_ADMIN_PASSWORD='<new password>' \
-  npm run admin:bootstrap -- --reset
-  ```
-
-- **Every session at once:** rotating `SESSION_SECRET` invalidates every admin cookie.
+The build history and plans are in [docs/ROADMAP.md](docs/ROADMAP.md).

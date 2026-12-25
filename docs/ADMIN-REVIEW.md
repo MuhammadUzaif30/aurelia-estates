@@ -44,7 +44,7 @@ An outside review of the admin panel, made from screenshots, was checked against
 | `4f7c337` | Clearer wording on Settings and in the photo and 360° hints. |
 | `50ef105` | The listings table no longer widens the page on a phone. |
 
-LocalStack's trial licence ends on **14 January 2027** (see the README). Moto is to be tested next.
+LocalStack's trial licence ends on **14 January 2027** (see [DEVELOPMENT.md](DEVELOPMENT.md)). Moto is to be tested next.
 
 ## Group C: listing form and type rules
 

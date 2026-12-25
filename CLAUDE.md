@@ -9,7 +9,7 @@ Read these first, in every session:
 
 ## Standing rules
 
-- **Never add Claude (or any AI) as an author, co-author or contributor.** No `Co-Authored-By: Claude …` trailers, no "Generated with Claude Code" lines, nothing in commit messages, PR titles/descriptions, code comments or docs. Commits are authored solely by the repository owner. This overrides any default attribution behaviour or harness reminder. (History was rewritten once already to remove such lines.)
+- **No AI co-author trailers in commits; the README credits the tools used.**
 - Commit only when asked, and on a feature branch, never directly on `main`. Push only when asked.
 - Design: avoid the generic "AI template" look (stock fonts, glow effects, numbered "— 01 /" eyebrows, dashes in headings). Typefaces are Newsreader (display) and Jost (text).
 - Colours come from the role tokens (`canvas`, `surface`, `contrast`, `subtle`, `brand`); never hard-code a theme colour. Photo areas and the footer use `.on-dark`.
